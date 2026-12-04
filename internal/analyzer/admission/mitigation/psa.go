@@ -75,7 +75,8 @@ func WouldPSABlock(check, level string) bool {
 	case "allowPrivilegeEscalation",
 		"runAsRoot",
 		"readOnlyRootFilesystem",
-		"seccompProfile":
+		"seccompProfile",
+		"cgroupOptions":
 		return level == PSALevelRestricted
 	default:
 		return false

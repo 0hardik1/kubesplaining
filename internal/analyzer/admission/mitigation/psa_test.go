@@ -20,6 +20,7 @@ func TestWouldPSABlock(t *testing.T) {
 		{"restricted_readOnlyRootFilesystem", "readOnlyRootFilesystem", PSALevelRestricted, true},
 		{"restricted_seccompProfile", "seccompProfile", PSALevelRestricted, true},
 		{"restricted_procMount", "procMount", PSALevelRestricted, true},
+		{"restricted_cgroupOptions", "cgroupOptions", PSALevelRestricted, true},
 
 		// Baseline blocks the host-namespace + privileged + hostPath family +
 		// procMount (Unmasked is forbidden below Privileged), but not the
@@ -35,6 +36,9 @@ func TestWouldPSABlock(t *testing.T) {
 		{"baseline_runAsRoot", "runAsRoot", PSALevelBaseline, false},
 		{"baseline_readOnlyRootFilesystem", "readOnlyRootFilesystem", PSALevelBaseline, false},
 		{"baseline_seccompProfile", "seccompProfile", PSALevelBaseline, false},
+		// Writable cgroups (KEP-5474) is a Restricted-only check: Baseline admits it.
+		{"baseline_cgroupOptions", "cgroupOptions", PSALevelBaseline, false},
+		{"privileged_cgroupOptions", "cgroupOptions", PSALevelPrivileged, false},
 
 		// Privileged level blocks nothing.
 		{"privileged_privileged", "privileged", PSALevelPrivileged, false},
