@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-04
+
+This release follows an attacker past the node. An attack path used to stop at `node_escape`, although root on a node can read the ServiceAccount token of every pod that runs there. A new `node_token_harvest` hop joins the two, so a chain such as "create a privileged pod, read the tokens on its node, use the strongest one" is now a single path finding, ranked by the strongest identity on the node. On a cluster where a subject that can create pods shares nodes with a powerful ServiceAccount, such as cert-manager's, expect more attack paths, and some at a higher target than before. A fix makes the hostPath rules and the graph match a sensitive path however the manifest writes it, so `/run/docker.sock` or `/var/run//docker.sock` is no longer reported as a generic hostPath.
+
 ### Added
 
 - **Node token harvest: `node_escape` now leads to the ServiceAccounts on the node.** The kubelet keeps every pod's projected ServiceAccount token under `/var/lib/kubelet/pods` on the pod's node, so root on a node is the union of every co-scheduled pod's ServiceAccount, IRSA tokens included. The graph stopped at `node_escape` unless a control-plane node was schedulable, so a chain such as the one Wiz Research reported on 2026-11-23 (a stolen application token creates a privileged pod in a namespace without `baseline` enforcement, harvests every token on the node, and a cert-manager token among them reaches cluster-admin) was two separate findings that a reader had to join by hand. A new `node_token_harvest` edge (`KUBE-ESCAPE-NODE-TOKENS-001`, rated `easy`) closes the gap in two ways. Out of `node_escape`, it reaches every ServiceAccount whose live pod mounts an API token on a node an attacker-authored pod can run on, because such a pod can name its node in `spec.nodeName` and tolerate any taint; tainted control-plane nodes, EKS Fargate nodes, and Windows nodes are left out. Only the escapes whose holder writes the pod spec (or reaches every kubelet) walk it, through a new `FootholdNodeOfChoice` foothold. From a pod that already runs with host file access (a privileged container, a hostPath at or above `/var/lib/kubelet/pods`, or a container runtime socket), it reaches only the ServiceAccounts whose pods share that pod's node. Each target the harvested tokens reach gets its own path finding, so the chain is ranked by the strongest identity on the node.
@@ -13,6 +17,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **A sensitive hostPath written another way is no longer missed.** The PodSpec hostPath rules and the attack graph compared `hostPath.path` as text, and the PV hostPath check only trimmed a trailing slash. The kernel resolves `/var/run//docker.sock`, `/var/./run/docker.sock`, `/var/log/`, `//`, and `/run/docker.sock` (because `/var/run` is a symlink to `/run` on current node operating systems) to the same file as the usual spelling, so a manifest could mount the Docker socket and get the generic `KUBE-HOSTPATH-001` instead of `KUBE-ESCAPE-005`, and no `pod_escape` reason in the graph. A new `internal/hostpath` package cleans the path and maps `/var/run` to `/run`, and `KUBE-ESCAPE-005`, `-006`, `-008`, `KUBE-CONTAINERD-SOCKET-001`, `KUBE-PV-HOSTPATH-001`, and the graph's sensitive-hostPath check now compare that form. As a result, `/run/containerd/containerd.sock` in a PodSpec now gets `KUBE-CONTAINERD-SOCKET-001`, as its description already said. Evidence still shows the path as written.
+
+### Documentation
+
+- The README opens with a screenshot of the attack-path graph from the live example report, linked to its Attack paths tab, in place of the demo video, which did not play.
+- The README now matches the v1.4.0 code: the sample findings are abridged copies of real output, and the FAQ, the command table (now with `diff`), the `--only-modules` list (now with `containersec` and `cloud`), the Least privilege tab, the exclusions preset, and the GitHub Action section are corrected.
+- `docs/findings.md` and the attack-paths skill reference describe the `node_token_harvest` hop.
 
 ## [1.4.0] - 2026-11-09
 
@@ -289,7 +299,8 @@ The differentiator is **graph-based privilege-escalation path detection**: BFS f
 - Forbidden/Unauthorized list errors are downgraded to `CollectionWarnings` rather than aborting — locked-down clusters still produce a useful partial-snapshot report.
 - Vulnerability disclosure: GitHub Private Vulnerability Reporting only. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/0hardik1/kubesplaining/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/0hardik1/kubesplaining/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/0hardik1/kubesplaining/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/0hardik1/kubesplaining/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/0hardik1/kubesplaining/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/0hardik1/kubesplaining/compare/v1.1.0...v1.2.0
