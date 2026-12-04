@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/0hardik1/kubesplaining/internal/hostpath"
 	"github.com/0hardik1/kubesplaining/internal/models"
 	"github.com/0hardik1/kubesplaining/internal/remediation"
 	"github.com/0hardik1/kubesplaining/internal/scoring"
@@ -90,16 +91,19 @@ func (a *Analyzer) Analyze(_ context.Context, snapshot models.Snapshot) ([]model
 			ruleID := "KUBE-HOSTPATH-001"
 			var content ruleContent
 
-			switch volume.HostPath.Path {
+			// Match on the canonical spelling so "/var/run//docker.sock",
+			// "/run/docker.sock" or "/var/log/" get the same rule as the usual
+			// spelling. Evidence and content keep the path as written.
+			switch hostpath.Canonical(volume.HostPath.Path) {
 			case "/":
 				score = 10
 				ruleID = "KUBE-ESCAPE-006"
 				content = contentEscape006(target.Kind, target.Namespace, target.Name, volume.Name)
-			case "/var/run/docker.sock":
+			case "/run/docker.sock":
 				score = 10
 				ruleID = "KUBE-ESCAPE-005"
 				content = contentEscape005(target.Kind, target.Namespace, target.Name, volume.Name)
-			case "/var/run/containerd/containerd.sock":
+			case "/run/containerd/containerd.sock":
 				score = 9.8
 				ruleID = "KUBE-CONTAINERD-SOCKET-001"
 				content = contentContainerdSocket001(target.Kind, target.Namespace, target.Name, volume.Name)
