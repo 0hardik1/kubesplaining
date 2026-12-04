@@ -207,6 +207,32 @@ func TestForPodsecProcMount(t *testing.T) {
 	}
 }
 
+func TestForPodsecWritableCgroups(t *testing.T) {
+	t.Parallel()
+	finding := makeFinding(t, "KUBE-PODSEC-CGROUP-001", "Deployment", "default", "dind", map[string]any{
+		"container":       "builder",
+		"cgroupMountMode": "ReadWrite",
+	})
+	hint := ForPodsec("KUBE-PODSEC-CGROUP-001", finding)
+	body := expectStrategicPatch(t, hint, "Deployment", "default", "dind")
+	sc := containerSecCtx(t, body, "Deployment", "builder")
+	got, ok := sc["cgroupOptions"]
+	if !ok {
+		t.Fatalf("securityContext has no cgroupOptions key; want an explicit null that removes the field")
+	}
+	if got != nil {
+		t.Errorf("securityContext.cgroupOptions = %v, want null (strategic-merge delete)", got)
+	}
+}
+
+func TestForPodsecWritableCgroupsNeedsContainer(t *testing.T) {
+	t.Parallel()
+	finding := makeFinding(t, "KUBE-PODSEC-CGROUP-001", "Deployment", "default", "dind", nil)
+	if hint := ForPodsec("KUBE-PODSEC-CGROUP-001", finding); hint != nil {
+		t.Errorf("ForPodsec without a container in evidence = %+v, want nil", hint)
+	}
+}
+
 func TestForPodsecHostNetwork(t *testing.T) {
 	t.Parallel()
 	finding := makeFinding(t, "KUBE-ESCAPE-003", "Deployment", "default", "host-net", nil)

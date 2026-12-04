@@ -62,6 +62,7 @@ var (
 	mitreT1078     = models.MitreTechnique{ID: "T1078", Name: "Valid Accounts", URL: "https://attack.mitre.org/techniques/T1078/"}
 	mitreT1528     = models.MitreTechnique{ID: "T1528", Name: "Steal Application Access Token", URL: "https://attack.mitre.org/techniques/T1528/"}
 	mitreT1005     = models.MitreTechnique{ID: "T1005", Name: "Data from Local System", URL: "https://attack.mitre.org/techniques/T1005/"}
+	mitreT1499     = models.MitreTechnique{ID: "T1499", Name: "Endpoint Denial of Service", URL: "https://attack.mitre.org/techniques/T1499/"}
 )
 
 var (
@@ -558,6 +559,42 @@ func contentPodSecProcmount001(kind, namespace, name, container string) ruleCont
 			{Title: "Kubernetes KEP — ProcMountType", URL: "https://github.com/kubernetes/enhancements/tree/master/keps/sig-node/2887-procmount-type"},
 		},
 		MitreTechniques: []models.MitreTechnique{mitreT1611, mitreT1068, mitreT1083},
+	}
+}
+
+// contentPodSecCgroup001 builds the enriched content for KUBE-PODSEC-CGROUP-001:
+// a non-privileged container that asks for a writable cgroup filesystem through
+// securityContext.cgroupOptions.mountMode (KEP-5474, alpha in Kubernetes 1.38).
+func contentPodSecCgroup001(kind, namespace, name, container, mode string) ruleContent {
+	scope := scopeForWorkload(kind, namespace, name)
+	return ruleContent{
+		Title: fmt.Sprintf("Container `%s` requests a writable cgroup filesystem in `%s/%s/%s`", container, kind, namespace, name),
+		Scope: scope,
+		Description: fmt.Sprintf("Container `%s` in `%s/%s/%s` sets `securityContext.cgroupOptions.mountMode: %s`. The field comes from KEP-5474 and is alpha in Kubernetes 1.38 behind the `CgroupOptions` feature gate on kube-apiserver and kubelet (off by default). With `ReadWrite`, the container runtime mounts `/sys/fs/cgroup` read-write for the container's own cgroup subtree, so the container can create sub-cgroups and enable controllers for them. Before this field, a writable cgroup filesystem needed `privileged: true` (which most admission policies reject) or a runtime-wide setting on the node; this field grants it per container, without `privileged`.\n\n"+
+			"The kernel confines the writes: the feature is cgroup v2 only, the host must mount cgroup2 with `nsdelegate`, and the container runs in its own cgroup namespace, so it cannot raise its own limits or touch other pods' cgroups. The cgroup v1 `release_agent` escape (CVE-2022-0492) does not apply. What remains is a larger node attack surface reachable from an unprivileged pod: every cgroupfs write handler in the node kernel, and node-level resources that the container's own `memory.max` does not count. In the KEP's own test, one container held to a 128Mi memory limit created about 42,000 sibling cgroups and pushed a node to `NotReady` (slab memory and inotify watches ran out). The kubelet now caps live descendants and depth on the Pod cgroup when this mode is in use, so that DoS depends on the kubelet, the runtime and the node configuration all doing their part.\n\n"+
+			"Pod Security Standards **Restricted** forbids any `mountMode` other than unset or `ReadOnly`. **Baseline** and **Privileged** allow it, so a namespace that enforces only `baseline` admits this pod. Custom admission rules (Kyverno, Gatekeeper, ValidatingAdmissionPolicy) written before 1.38 that look only for `privileged: true` do not know the field and admit it too.",
+			container, kind, namespace, name, mode),
+		Impact: "Unprivileged pod gains write access to its cgroup v2 subtree: wider node-kernel attack surface and a node resource-exhaustion path that the container's own limits do not bound.",
+		AttackScenario: []string{
+			fmt.Sprintf("Gain code execution inside container `%s` (any user who can create pods in the namespace can also just set the field on a new pod, if admission allows it).", container),
+			"Confirm the mount is writable: `grep cgroup2 /proc/self/mounts` shows `rw`, and `mkdir /sys/fs/cgroup/probe` succeeds.",
+			"Create sub-cgroups in a loop (`for i in $(seq 1 100000); do mkdir /sys/fs/cgroup/c$i || break; done`). Where the kubelet's descendant limit is missing, this grows node slab memory and inotify watches until the node goes `NotReady`, taking every pod on it down.",
+			"Use the writable cgroupfs as kernel attack surface: write handlers that were reachable only from privileged containers are now reachable from this one.",
+		},
+		Remediation: "Remove `securityContext.cgroupOptions` (or set `mountMode: ReadOnly`) unless the workload needs to manage its own sub-cgroups; enforce PSA `restricted`, which rejects `ReadWrite`.",
+		RemediationSteps: []string{
+			"Check why the field is set. The KEP's use cases are nested containers (Docker-in-Docker), per-worker sub-cgroups (Ray) and VM pods (KubeVirt). Drop it for anything else.",
+			"Removing the field leaves the runtime default, which is read-only unless the node's runtime is configured to make cgroups writable by default (for example containerd's `cgroup_writable` setting). Setting `mountMode: ReadOnly` overrides that default, but then the pod schedules only to nodes that declare the `CgroupOptions` feature.",
+			"Enforce Pod Security Admission `restricted` on the namespace: `kubectl label ns <ns> pod-security.kubernetes.io/enforce=restricted`. `baseline` does not block this field.",
+			"Update custom admission rules that reject `privileged: true` so they also reject `cgroupOptions.mountMode` other than `ReadOnly` in containers and init containers.",
+			"Where the field must stay, keep the `CgroupOptions` gate off on clusters that do not need it, and confirm nodes mount cgroup2 with `nsdelegate` and the kubelet sets the Pod cgroup's `cgroup.max.descendants` and `cgroup.max.depth`.",
+			fmt.Sprintf("Validate: `kubectl get %s/%s -n %s -o jsonpath='{.spec.template.spec.containers[*].securityContext.cgroupOptions.mountMode}'` is empty or `ReadOnly`.", strings.ToLower(kind), name, namespace),
+		},
+		LearnMore: []models.Reference{refPSS, refPSA, refSecurityContext,
+			{Title: "Kubernetes KEP-5474 — Enable writable cgroups for unprivileged containers", URL: "https://github.com/kubernetes/enhancements/tree/master/keps/sig-node/5474-enable-writable-cgroups"},
+			{Title: "Linux kernel — Control Group v2 (delegation and nsdelegate)", URL: "https://docs.kernel.org/admin-guide/cgroup-v2.html"},
+		},
+		MitreTechniques: []models.MitreTechnique{mitreT1499, mitreT1068},
 	}
 }
 

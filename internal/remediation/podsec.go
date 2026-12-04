@@ -22,7 +22,7 @@ import (
 // Coverage: privileged, runAsNonRoot, hostNetwork / hostPID / hostIPC,
 // hostPath family (KUBE-HOSTPATH-001 + KUBE-ESCAPE-005/006/008 +
 // KUBE-CONTAINERD-SOCKET-001), allowPrivilegeEscalation,
-// readOnlyRootFilesystem, seccomp profile, procMount.
+// readOnlyRootFilesystem, seccomp profile, procMount, cgroupOptions.
 func ForPodsec(ruleID string, finding models.Finding) *models.RemediationHint {
 	target, ok := patchTargetFromFinding(finding)
 	if !ok {
@@ -42,6 +42,8 @@ func ForPodsec(ruleID string, finding models.Finding) *models.RemediationHint {
 		return seccompProfilePatch(target, finding)
 	case "KUBE-PODSEC-PROCMOUNT-001":
 		return procMountPatch(target, finding)
+	case "KUBE-PODSEC-CGROUP-001":
+		return cgroupOptionsPatch(target, finding)
 	case "KUBE-ESCAPE-003":
 		return hostBoolPatch(target, "hostNetwork")
 	case "KUBE-ESCAPE-002":
@@ -152,6 +154,25 @@ func procMountPatch(target models.PatchTarget, finding models.Finding) *models.R
 	}
 	fragment := containerSecurityContextPatch(container, map[string]any{
 		"procMount": "Default",
+	})
+	return strategicHint(target, fragment)
+}
+
+// cgroupOptionsPatch removes the offending container's
+// securityContext.cgroupOptions with a strategic-merge null, which returns the
+// container to the runtime's default (read-only) cgroup mount. We do not set
+// mountMode: ReadOnly instead: an explicit mount mode makes the scheduler
+// place the pod only on nodes that declare the CgroupOptions feature, which
+// can strand a workload on a mixed-version cluster. The rule's remediation
+// steps mention ReadOnly for nodes whose runtime makes cgroups writable by
+// default.
+func cgroupOptionsPatch(target models.PatchTarget, finding models.Finding) *models.RemediationHint {
+	container := containerNameFromEvidence(finding.Evidence)
+	if container == "" {
+		return nil
+	}
+	fragment := containerSecurityContextPatch(container, map[string]any{
+		"cgroupOptions": nil,
 	})
 	return strategicHint(target, fragment)
 }
