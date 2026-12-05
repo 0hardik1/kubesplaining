@@ -454,7 +454,7 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 				Name:        item.Name,
 				Namespace:   item.Namespace,
 				Type:        item.Type,
-				Annotations: item.Annotations,
+				Annotations: withoutLastApplied(item.Annotations),
 				Labels:      item.Labels,
 			})
 			if c.opts.InspectTLSSecrets {
@@ -484,7 +484,7 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 				Name:        item.Name,
 				Namespace:   item.Namespace,
 				Labels:      item.Labels,
-				Annotations: item.Annotations,
+				Annotations: withoutLastApplied(item.Annotations),
 			}
 			if item.Namespace == "kube-system" && (item.Name == configMapAWSAuth || item.Name == configMapCoreDNS) {
 				snapshotItem.Data = item.Data
@@ -775,7 +775,7 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 					return err
 				}
 				mu.Lock()
-				snapshot.Resources.KyvernoClusterPolicies = list.Items
+				snapshot.Resources.KyvernoClusterPolicies = unstructuredItemsWithoutLastApplied(list.Items)
 				mu.Unlock()
 				return nil
 			})
@@ -789,7 +789,7 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 				items := make([]unstructured.Unstructured, 0, len(list.Items))
 				for _, item := range list.Items {
 					if c.includeNamespace(item.GetNamespace()) {
-						items = append(items, item)
+						items = append(items, unstructuredWithoutLastApplied(item))
 					}
 				}
 				mu.Lock()
@@ -828,7 +828,7 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 					return err
 				}
 				mu.Lock()
-				snapshot.Resources.GatekeeperConstraintTemplates = list.Items
+				snapshot.Resources.GatekeeperConstraintTemplates = unstructuredItemsWithoutLastApplied(list.Items)
 				mu.Unlock()
 				return nil
 			})
@@ -931,119 +931,145 @@ func redactConfigMapValues(data map[string]string) map[string]string {
 // didn't ask to keep them - but they exist per concrete type because Go generics cannot
 // access the .ManagedFields struct field by name. Keep them in sync; if you change one,
 // change all of them (or grep for `maybeManagedFields`).
+//
+// Each helper also drops the kubectl last-applied-configuration annotation. See
+// withoutLastApplied in annotations.go for the reason.
 
 func sanitizeNamespace(obj corev1.Namespace, includeManagedFields bool) corev1.Namespace {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeServiceAccount(obj corev1.ServiceAccount, includeManagedFields bool) corev1.ServiceAccount {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeRole(obj rbacv1.Role, includeManagedFields bool) rbacv1.Role {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeClusterRole(obj rbacv1.ClusterRole, includeManagedFields bool) rbacv1.ClusterRole {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeRoleBinding(obj rbacv1.RoleBinding, includeManagedFields bool) rbacv1.RoleBinding {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeClusterRoleBinding(obj rbacv1.ClusterRoleBinding, includeManagedFields bool) rbacv1.ClusterRoleBinding {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizePod(obj corev1.Pod, includeManagedFields bool) corev1.Pod {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeDeployment(obj appsv1.Deployment, includeManagedFields bool) appsv1.Deployment {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeDaemonSet(obj appsv1.DaemonSet, includeManagedFields bool) appsv1.DaemonSet {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeStatefulSet(obj appsv1.StatefulSet, includeManagedFields bool) appsv1.StatefulSet {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeJob(obj batchv1.Job, includeManagedFields bool) batchv1.Job {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeCronJob(obj batchv1.CronJob, includeManagedFields bool) batchv1.CronJob {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeNode(obj corev1.Node, includeManagedFields bool) corev1.Node {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeService(obj corev1.Service, includeManagedFields bool) corev1.Service {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeNetworkPolicy(obj networkingv1.NetworkPolicy, includeManagedFields bool) networkingv1.NetworkPolicy {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizePersistentVolume(obj corev1.PersistentVolume, includeManagedFields bool) corev1.PersistentVolume {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizePersistentVolumeClaim(obj corev1.PersistentVolumeClaim, includeManagedFields bool) corev1.PersistentVolumeClaim {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeValidatingWebhookConfiguration(obj admissionregistrationv1.ValidatingWebhookConfiguration, includeManagedFields bool) admissionregistrationv1.ValidatingWebhookConfiguration {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeMutatingWebhookConfiguration(obj admissionregistrationv1.MutatingWebhookConfiguration, includeManagedFields bool) admissionregistrationv1.MutatingWebhookConfiguration {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeValidatingAdmissionPolicy(obj admissionregistrationv1.ValidatingAdmissionPolicy, includeManagedFields bool) admissionregistrationv1.ValidatingAdmissionPolicy {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeValidatingAdmissionPolicyBinding(obj admissionregistrationv1.ValidatingAdmissionPolicyBinding, includeManagedFields bool) admissionregistrationv1.ValidatingAdmissionPolicyBinding {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeMutatingAdmissionPolicy(obj admissionregistrationv1.MutatingAdmissionPolicy, includeManagedFields bool) admissionregistrationv1.MutatingAdmissionPolicy {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
 func sanitizeMutatingAdmissionPolicyBinding(obj admissionregistrationv1.MutatingAdmissionPolicyBinding, includeManagedFields bool) admissionregistrationv1.MutatingAdmissionPolicyBinding {
 	obj.ManagedFields = maybeManagedFields(nil, includeManagedFields, obj.ManagedFields)
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return obj
 }
 
@@ -1071,6 +1097,10 @@ func sanitizeCSR(obj certificatesv1.CertificateSigningRequest) models.CSR {
 			approved = true
 		}
 	}
+	// The applied manifest in the kubectl annotation holds spec.request, which this
+	// function leaves out. obj is a copy of the struct, so the client object keeps
+	// its annotations.
+	obj.Annotations = withoutLastApplied(obj.Annotations)
 	return models.CSR{
 		Name:        obj.Name,
 		SignerName:  obj.Spec.SignerName,
