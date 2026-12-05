@@ -197,6 +197,12 @@ func collectForTest(t *testing.T, opts Options, typed []runtime.Object, dynamicO
 	listKinds := map[schema.GroupVersionResource]string{
 		{Group: "apiregistration.k8s.io", Version: "v1", Resource: "apiservices"}: "APIServiceList",
 		certManagerCertificatesGVR: "CertificateList",
+
+		// The policy engine kinds. The collector lists them only when a test
+		// reports their API groups.
+		{Group: "kyverno.io", Version: "v1", Resource: "clusterpolicies"}:                  "ClusterPolicyList",
+		{Group: "kyverno.io", Version: "v1", Resource: "policies"}:                         "PolicyList",
+		{Group: "templates.gatekeeper.sh", Version: "v1", Resource: "constrainttemplates"}: "ConstraintTemplateList",
 	}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds, dynamicObjects...)
 

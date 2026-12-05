@@ -499,7 +499,11 @@ Useful for:
 
 ### Privacy posture for snapshots
 
-The collector never reads raw Secret values (only metadata) and blanks every ConfigMap value through `redactConfigMapValues` so keys survive but payloads do not. Two well-known kube-system ConfigMaps are carve-outs and are stored verbatim because the analyzers that consume them need the values:
+The collector never reads raw Secret values (only metadata) and blanks every ConfigMap value through `redactConfigMapValues` so keys survive but payloads do not.
+
+The collector also removes the `kubectl.kubernetes.io/last-applied-configuration` annotation from every object before it stores the object. Client-side `kubectl apply` writes the full applied manifest into that annotation. On a Secret or a ConfigMap, that manifest contains the values, so the annotation would put them back into the snapshot. All other annotations are stored as they are, because the analyzers read them. If another tool writes object content into an annotation of its own, that content is in the snapshot. kubesplaining v1.5.0 and earlier did not remove the `kubectl` annotation, so a snapshot from one of those versions can contain Secret and ConfigMap values in plain text. Treat such a file as sensitive, or collect the snapshot again and delete the old file.
+
+Two well-known kube-system ConfigMaps are carve-outs and are stored verbatim because the analyzers that consume them need the values:
 
 - `kube-system/aws-auth`: the EKS `mapRoles` / `mapUsers` payload (IAM role and user ARNs, mapped Kubernetes usernames and groups) is read by the cloud `aws-auth` analyzers to name the IAM principal that has cluster-admin reach. A snapshot from an EKS cluster therefore contains the cluster's IAM-to-RBAC trust map verbatim.
 - `kube-system/coredns`: the Corefile value is substring-matched by `KUBE-CONFIGMAP-002` to detect rewrite directives and external DNS forwarders (`forward . 8.8.8.8`, `forward . 1.1.1.1`, `forward . tls://...`).
