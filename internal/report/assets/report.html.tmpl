@@ -817,10 +817,15 @@
         </details>
       </div>
     </section>
+    {{ end }}
 
-    {{ if gt (len .PrivescPaths.Groups) 0 }}
+    {{/* Each panel below is a template of its own, so the `panel` function can
+         write it gzip-compressed. See internal/report/pack.go. */}}
+    {{ if and (not .LeastPrivilegeOnly) (gt (len .PrivescPaths.Groups) 0) }}
     <!-- ======================= Attack paths ======================= -->
-    <section class="panel" data-tab="paths" id="tab-paths" role="tabpanel" aria-labelledby="tabbtn-paths">
+    <section class="panel" data-tab="paths" id="tab-paths" role="tabpanel" aria-labelledby="tabbtn-paths">{{ panel "paths" . }}</section>
+    {{ end }}
+    {{ define "panel-paths" }}
       <div class="panel-hd">
         <h1>Attack paths</h1>
         <p class="lede">An attack path is a chain of permissions. An attacker who controls the identity on the left can follow it, one hop at a time, to the target on the right. Select a target to see every identity that can reach it.</p>
@@ -878,12 +883,13 @@
         </div>
       </div>
       {{ end }}
-    </section>
     {{ end }}
 
-    {{ if .Modules }}
+    {{ if and (not .LeastPrivilegeOnly) .Modules }}
     <!-- ======================= Findings ======================= -->
-    <section class="panel" data-tab="findings" id="tab-findings" role="tabpanel" aria-labelledby="tabbtn-findings">
+    <section class="panel" data-tab="findings" id="tab-findings" role="tabpanel" aria-labelledby="tabbtn-findings">{{ panel "findings" . }}</section>
+    {{ end }}
+    {{ define "panel-findings" }}
       <div class="findings-layout">
         <aside class="f-side" aria-label="Filter findings">
           <div class="f-search">
@@ -1025,12 +1031,11 @@
           <p class="f-empty" id="f-empty" hidden>No findings match these filters.</p>
         </div>
       </div>
-    </section>
-    {{ end }}
     {{ end }}
 
     <!-- ======================= Least privilege ======================= -->
-    <section class="panel" data-tab="leastprivilege" id="tab-leastprivilege" role="tabpanel" aria-labelledby="tabbtn-leastprivilege">
+    <section class="panel" data-tab="leastprivilege" id="tab-leastprivilege" role="tabpanel" aria-labelledby="tabbtn-leastprivilege">{{ panel "leastprivilege" . }}</section>
+    {{ define "panel-leastprivilege" }}
       <div class="panel-hd">
         <h1>Least privilege</h1>
         <p class="lede">RBAC grants that look broader than the workload needs. Each item is a recommendation, not an exploit. Before you remove a permission, make sure the audit window covers a full cycle of the workload.</p>
@@ -1171,11 +1176,13 @@
       </div>
       {{ end }}
       {{ end }}
-    </section>
+    {{ end }}
 
     {{ if and (not .LeastPrivilegeOnly) (gt (len .Compliance.Frameworks) 0) }}
     <!-- ======================= Compliance ======================= -->
-    <section class="panel" data-tab="compliance" id="tab-compliance" role="tabpanel" aria-labelledby="tabbtn-compliance">
+    <section class="panel" data-tab="compliance" id="tab-compliance" role="tabpanel" aria-labelledby="tabbtn-compliance">{{ panel "compliance" . }}</section>
+    {{ end }}
+    {{ define "panel-compliance" }}
       <div class="panel-hd">
         <h1>Compliance</h1>
         <p class="lede">Findings mapped to the <strong>CIS Kubernetes Benchmark v1.9</strong> and the <strong>NSA/CISA Kubernetes Hardening Guide v1.2</strong>. One finding can map to several controls. Click a control to see its findings.</p>
@@ -1206,7 +1213,6 @@
         {{ end }}
       </section>
       {{ end }}
-    </section>
     {{ end }}
 
     <p class="footer">Kubesplaining{{ if .Snapshot.Metadata.KubesplainingVersion }} {{ .Snapshot.Metadata.KubesplainingVersion }}{{ end }} · {{ .Summary.Total }} {{ pluralize .Summary.Total "finding" "findings" }} · {{ len .Modules }} {{ pluralize (len .Modules) "module" "modules" }}</p>

@@ -227,11 +227,7 @@ func TestWriteKeepsMachineOutputsComplete(t *testing.T) {
 	}
 
 	// report.html: the short list, all attack paths, and a banner that says so.
-	raw, err = os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(raw)
+	html := readReportHTML(t, tmpDir)
 	for _, want := range []string{
 		"This report lists 29 of 69 findings",
 		"every attack path (9)",

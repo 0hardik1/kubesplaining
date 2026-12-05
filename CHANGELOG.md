@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **`report.html` is about a tenth of its v1.4.0 size.** The file stores the Attack paths, Findings, Least privilege, and Compliance tabs gzip-compressed, and the page unpacks them in the browser when it opens. The content of the report does not change. On the e2e fixture (811 findings, 288 attack paths) the default report is 0.7 MB, down from 8.6 MB, and the `--max-findings 20` report is 0.5 MB, down from 4.5 MB. The Summary tab stays plain HTML, and so does the Least privilege tab of a `--least-privilege-only` report. Two things are different for a reader. The packed tabs need JavaScript and a browser that has `DecompressionStream` (Chrome 80, Firefox 113, Safari 16.4, or later); without them the page shows the Summary tab and a note in place of each packed tab. A text search of the file, such as `grep`, does not find text from the packed tabs, so point scripts at `findings.json`.
+
 ## [1.5.0] - 2026-12-04
 
 This release follows an attacker past the node. An attack path used to stop at `node_escape`, although root on a node can read the ServiceAccount token of every pod that runs there. A new `node_token_harvest` hop joins the two, so a chain such as "create a privileged pod, read the tokens on its node, use the strongest one" is now a single path finding, ranked by the strongest identity on the node. On a cluster where a subject that can create pods shares nodes with a powerful ServiceAccount, such as cert-manager's, expect more attack paths, and some at a higher target than before. A fix makes the hostPath rules and the graph match a sensitive path however the manifest writes it, so `/run/docker.sock` or `/var/run//docker.sock` is no longer reported as a generic hostPath.

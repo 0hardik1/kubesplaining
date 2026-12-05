@@ -655,7 +655,7 @@ To audit what the defaults are hiding, re-run with `--exclusions-preset=none` an
 
 | Format | Use case |
 | --- | --- |
-| HTML | Human review; self-contained, works offline, includes per-finding educational copy |
+| HTML | Human review; self-contained, works offline, includes per-finding educational copy. The tabs after Summary are stored compressed in the file and need JavaScript to open |
 | JSON | Programmatic consumption, snapshot diffing |
 | CSV | Triage spreadsheets |
 | SARIF | GitHub code scanning, IDE integration |
