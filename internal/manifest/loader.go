@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/0hardik1/kubesplaining/internal/collector"
+	"github.com/0hardik1/kubesplaining/internal/cryptoinfo"
 	"github.com/0hardik1/kubesplaining/internal/models"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -32,6 +33,11 @@ func LoadSnapshot(path string, resourceTypeHint string) (models.Snapshot, error)
 	snapshot := models.NewSnapshot()
 	snapshot.Metadata.ClusterName = "manifest-scan"
 
+	// certIndex collects summaries of the public certificates in the manifests
+	// (APIService CA bundles and named trust-bundle ConfigMaps), the same way
+	// the live collector does, so the pqc module can read them.
+	certIndex := cryptoinfo.NewIndex()
+
 	decoder := utilyaml.NewYAMLOrJSONDecoder(bytes.NewReader(data), 4096)
 	for {
 		var raw map[string]any
@@ -44,10 +50,11 @@ func LoadSnapshot(path string, resourceTypeHint string) (models.Snapshot, error)
 		if len(raw) == 0 {
 			continue
 		}
-		if err := appendObject(&snapshot, raw, resourceTypeHint); err != nil {
+		if err := appendObject(&snapshot, certIndex, raw, resourceTypeHint); err != nil {
 			return models.Snapshot{}, err
 		}
 	}
+	snapshot.Crypto.Certificates = certIndex.List()
 
 	if snapshot.Metadata.CloudProvider == "" || snapshot.Metadata.CloudProvider == "none" {
 		if detected := collector.DetectCloudProvider(snapshot); detected != "" {
@@ -59,7 +66,7 @@ func LoadSnapshot(path string, resourceTypeHint string) (models.Snapshot, error)
 }
 
 // appendObject dispatches a single decoded YAML/JSON object to the appropriate SnapshotResources slice, recursing into List items.
-func appendObject(snapshot *models.Snapshot, raw map[string]any, resourceTypeHint string) error {
+func appendObject(snapshot *models.Snapshot, certIndex *cryptoinfo.Index, raw map[string]any, resourceTypeHint string) error {
 	kind := asString(raw["kind"])
 	if kind == "" {
 		kind = kindFromHint(resourceTypeHint)
@@ -75,7 +82,7 @@ func appendObject(snapshot *models.Snapshot, raw map[string]any, resourceTypeHin
 			if !ok {
 				continue
 			}
-			if err := appendObject(snapshot, itemMap, resourceTypeHint); err != nil {
+			if err := appendObject(snapshot, certIndex, itemMap, resourceTypeHint); err != nil {
 				return err
 			}
 		}
@@ -186,6 +193,22 @@ func appendObject(snapshot *models.Snapshot, raw map[string]any, resourceTypeHin
 		snapshot.Resources.MutatingWebhookConfigs = append(snapshot.Resources.MutatingWebhookConfigs, obj)
 	case "APIService":
 		snapshot.Resources.APIServices = append(snapshot.Resources.APIServices, models.APIServiceSummaryFromObject(raw))
+		collector.IndexAPIServiceCertificates(certIndex, raw)
+	case "Issuer", "ClusterIssuer", "CertificateRequest":
+		// The cert-manager kinds that travel with a Certificate in chart
+		// output. No analyzer reads them, so they are skipped: without this, a
+		// file that holds a Certificate and its Issuer could not be scanned.
+		if !strings.HasPrefix(asString(raw["apiVersion"]), "cert-manager.io/") {
+			return fmt.Errorf("unsupported manifest kind %q (apiVersion %q)", kind, asString(raw["apiVersion"]))
+		}
+	case "Certificate":
+		// "Certificate" is a kind in more than one API group. Only the
+		// cert-manager one is understood: it names the key algorithm that
+		// cert-manager generates, which the pqc module reads.
+		if !models.IsCertManagerCertificate(raw) {
+			return fmt.Errorf("unsupported manifest kind %q (apiVersion %q)", kind, asString(raw["apiVersion"]))
+		}
+		snapshot.Resources.CertManagerCertificates = append(snapshot.Resources.CertManagerCertificates, models.CertManagerCertificateFromObject(raw))
 	case "Secret":
 		var obj corev1.Secret
 		if err := json.Unmarshal(payload, &obj); err != nil {
@@ -210,6 +233,7 @@ func appendObject(snapshot *models.Snapshot, raw map[string]any, resourceTypeHin
 			Annotations: obj.Annotations,
 			Data:        obj.Data,
 		})
+		collector.IndexConfigMapCertificates(certIndex, obj)
 	default:
 		return fmt.Errorf("unsupported manifest kind %q", kind)
 	}

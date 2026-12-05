@@ -216,6 +216,8 @@ func moduleLabel(key string) string {
 		return "Admission Webhooks"
 	case "containersec":
 		return "Container Security"
+	case "pqc":
+		return "Post-Quantum Cryptography"
 	default:
 		return titleCaseWords(strings.ReplaceAll(key, "_", " "))
 	}

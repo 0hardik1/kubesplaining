@@ -82,6 +82,8 @@ func TestResolveFramework(t *testing.T) {
 		{"nsa", FrameworkNSA},
 		{"NSA-CISA-1.2", FrameworkNSA},
 		{"hardening-guide", FrameworkNSA},
+		{"pqc", FrameworkNISTPQC},
+		{"NIST-PQC", FrameworkNISTPQC},
 		{"", ""},
 		{"unknown-framework", ""},
 	}
@@ -123,7 +125,7 @@ func TestFilterByFramework(t *testing.T) {
 }
 
 func TestFrameworks_DeclaresExpectedSlugs(t *testing.T) {
-	want := map[string]bool{FrameworkCIS19: false, FrameworkNSA: false}
+	want := map[string]bool{FrameworkCIS19: false, FrameworkNSA: false, FrameworkNISTPQC: false}
 	for _, f := range Frameworks() {
 		if _, ok := want[f.Slug]; !ok {
 			t.Errorf("unexpected framework slug: %q", f.Slug)

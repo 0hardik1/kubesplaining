@@ -35,6 +35,7 @@ var panelLabels = map[string]string{
 	"findings":       "Findings",
 	"leastprivilege": "Least privilege",
 	"compliance":     "Compliance",
+	"crypto":         "Cryptography",
 }
 
 // panelRenderer renders the "panel-<name>" templates for the `panel` template

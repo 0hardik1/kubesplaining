@@ -358,6 +358,12 @@ func writeHTMLWithOptions(path string, snapshot models.Snapshot, findings []mode
 	data.UsageInfo = opts.UsageInfo
 	data.LeastPrivilegeOnly = opts.LeastPrivilegeOnly
 	data.MaxPrivescDepth = opts.MaxPrivescDepth
+	// The Cryptography tab is built here, not in BuildHTMLData, because it
+	// needs the --pqc-profile value the scan ran with.
+	if !opts.PQCSkipped {
+		data.Crypto = buildCryptoSection(snapshot, opts.PQCProfile)
+		data.Crypto.linkRules(data.AnchorByID)
+	}
 
 	if err := tmpl.Execute(file, data); err != nil {
 		return fmt.Errorf("render html report: %w", err)

@@ -49,6 +49,17 @@ type Options struct {
 	// WriteWithOptions is the complete list and goes to the JSON, CSV, and SARIF
 	// writers unchanged. Build it with SelectForHTML.
 	HTMLFindings []models.Finding
+
+	// PQCProfile is the --pqc-profile value the pqc module ran with ("nist" or
+	// "cnsa2"). The Cryptography tab classifies its inventory with the same
+	// profile, so the tab and the findings agree. Empty means the default.
+	PQCProfile string
+
+	// PQCSkipped is true when the scan did not run the pqc module
+	// (--skip-modules pqc, or an --only-modules list without it). The
+	// Cryptography tab is then left out, so a report does not show a tab for
+	// a module the operator turned off. The zero value keeps the tab.
+	PQCSkipped bool
 }
 
 // UsageInfo carries the audit-log window summary into the report layer. We don't pass

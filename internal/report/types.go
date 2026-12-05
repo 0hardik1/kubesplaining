@@ -340,6 +340,9 @@ type htmlReportData struct {
 	TopFindings    []models.Finding
 	LeastPrivilege LeastPrivilegeSection
 	Compliance     ComplianceSection
+	// Crypto is the cryptography inventory for the Cryptography tab. The zero
+	// value hides the tab. See crypto_section.go.
+	Crypto CryptoSection
 	// DefaultTab is the data-active-tab attribute on <body> when the report loads.
 	// Empty means the Summary tab. --least-privilege-only sets "leastprivilege".
 	DefaultTab string

@@ -1,0 +1,13 @@
+# Post-quantum readiness (the pqc module). See
+# testdata/e2e/vulnerable/27-pqc.yaml for the fixture and docs/pqc.md for the
+# rules.
+#
+# KUBE-PQC-TRUST-001 comes from the fixture ConfigMap (an ECDSA P-256 CA) and
+# from the RSA 2048 CAs that kubeadm creates. The finding IDs end with a
+# certificate fingerprint that differs on each cluster, so this file lists
+# rule IDs only.
+KUBE-PQC-TRUST-001
+# The kind control plane: an RSA 2048 serving certificate and an RSA 2048
+# ServiceAccount token signing key (kubeadm defaults).
+KUBE-PQC-CERT-001
+KUBE-PQC-TOKEN-001
