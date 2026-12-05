@@ -213,12 +213,33 @@ func CertificatesFromPEM(data []byte) ([]models.CertificateSummary, int) {
 		}
 		out = append(out, summary)
 	}
-	if !sawPEM && len(bytes.TrimSpace(data)) > 0 {
-		if summary, err := DescribeCertificate(bytes.TrimSpace(data)); err == nil {
-			out = append(out, summary)
+	if !sawPEM {
+		if der := bareDER(data); der != nil {
+			if summary, err := DescribeCertificate(der); err == nil {
+				out = append(out, summary)
+			}
 		}
 	}
 	return out, failed
+}
+
+// bareDER returns the one DER element in data, or nil when data is not one
+// element. Whitespace before and after the element is permitted.
+//
+// The end of the element comes from the length in its header, and not from a
+// trim of the data. The last byte of a certificate is a byte of its signature,
+// and that byte can have the value of a whitespace character (0x0a or 0x20,
+// for example). A trim would remove it, and the certificate would not parse.
+func bareDER(data []byte) []byte {
+	// The first byte of a DER element is its tag, and no tag that starts a
+	// certificate is a whitespace character, so a trim on the left is safe.
+	data = bytes.TrimLeft(data, " \t\r\n")
+	var element asn1.RawValue
+	rest, err := asn1.Unmarshal(data, &element)
+	if err != nil || len(bytes.TrimSpace(rest)) != 0 {
+		return nil
+	}
+	return element.FullBytes
 }
 
 // certificationRequestHead reads a PKCS #10 request up to the public key. It

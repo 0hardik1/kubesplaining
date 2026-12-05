@@ -1,6 +1,7 @@
 package cryptoinfo
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
@@ -116,6 +117,74 @@ func TestCertificatesFromPEM_SkipsOtherBlocksAndCountsFailures(t *testing.T) {
 	}
 	if got, failed := CertificatesFromPEM([]byte("not a certificate")); len(got) != 0 || failed != 0 {
 		t.Errorf("plain text: got %d summaries and %d failures, want none", len(got), failed)
+	}
+}
+
+// A bare DER certificate must be read whatever its last byte is. The last
+// byte is a byte of the signature, so about one certificate in forty ends in a
+// byte that is also a whitespace character. The test makes certificates until
+// it has one of those, because an ECDSA signature is different each time.
+func TestCertificatesFromPEM_BareDERThatEndsInWhitespaceByte(t *testing.T) {
+	t.Parallel()
+	const tries = 5000
+	var der []byte
+	for range tries {
+		candidate := cryptotest.CertDER(t, cryptotest.P256, "der", false)
+		if bytes.IndexByte([]byte(" \t\r\n\v\f"), candidate[len(candidate)-1]) >= 0 {
+			der = candidate
+			break
+		}
+	}
+	if der == nil {
+		t.Fatalf("no certificate in %d tries ended in a whitespace byte", tries)
+	}
+
+	cases := map[string][]byte{
+		"as it is":                der,
+		"newline after it":        append(append([]byte{}, der...), '\n'),
+		"whitespace on each side": append(append([]byte(" \r\n\t"), der...), []byte("\r\n \n")...),
+	}
+	for name, data := range cases {
+		got, failed := CertificatesFromPEM(data)
+		if len(got) != 1 || failed != 0 {
+			t.Errorf("%s: got %d summaries and %d failures, want 1 and 0", name, len(got), failed)
+			continue
+		}
+		if got[0].Key.Curve != "P-256" {
+			t.Errorf("%s: curve = %q, want P-256", name, got[0].Key.Curve)
+		}
+	}
+
+	// Data after the certificate that is not whitespace means the input is not
+	// one certificate, so nothing is returned.
+	if got, _ := CertificatesFromPEM(append(append([]byte{}, der...), 'x')); len(got) != 0 {
+		t.Errorf("other data after the certificate: got %d summaries, want 0", len(got))
+	}
+}
+
+func TestBareDER(t *testing.T) {
+	t.Parallel()
+	// SEQUENCE { INTEGER 0x20 }: a complete element whose last byte is a space.
+	element := []byte{0x30, 0x03, 0x02, 0x01, 0x20}
+	cases := []struct {
+		name string
+		data []byte
+		want []byte
+	}{
+		{"the element only", element, element},
+		{"newline after it", append(append([]byte{}, element...), '\n'), element},
+		{"whitespace before it", append([]byte("\n \t"), element...), element},
+		{"a second element after it", append(append([]byte{}, element...), element...), nil},
+		{"text after it", append(append([]byte{}, element...), 'x'), nil},
+		{"cut short", element[:4], nil},
+		{"plain text", []byte("not a certificate"), nil},
+		{"whitespace only", []byte(" \n\t"), nil},
+		{"empty", nil, nil},
+	}
+	for _, tc := range cases {
+		if got := bareDER(tc.data); !bytes.Equal(got, tc.want) {
+			t.Errorf("%s: got % x, want % x", tc.name, got, tc.want)
+		}
 	}
 }
 
