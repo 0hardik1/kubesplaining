@@ -31,6 +31,10 @@ This release shows where a cluster still uses cryptography that a quantum comput
   - **Snapshots from v1.5.0 and earlier can hold these values.** Treat each old snapshot file as sensitive: check who can read it and where copies are (CI artifacts, tickets, shared drives). Or collect the snapshot again with this version and delete the old file. If an old snapshot left your control, rotate the Secrets that were made with `kubectl apply`.
   - **Reports are not affected.** `report.html`, `findings.json`, the CSV file, and the SARIF file are made from findings, and no finding copies this annotation. `scan --input-file` does not write a snapshot, so a scan of an old snapshot does not make a new copy of the values. It also does not remove them from the old file.
 
+### Dependencies
+
+- `k8s.io/api`, `k8s.io/apimachinery`, and `k8s.io/client-go` 0.37.2 → 0.37.3.
+
 ## [1.5.0] - 2026-12-04
 
 This release follows an attacker past the node. An attack path used to stop at `node_escape`, although root on a node can read the ServiceAccount token of every pod that runs there. A new `node_token_harvest` hop joins the two, so a chain such as "create a privileged pod, read the tokens on its node, use the strongest one" is now a single path finding, ranked by the strongest identity on the node. On a cluster where a subject that can create pods shares nodes with a powerful ServiceAccount, such as cert-manager's, expect more attack paths, and some at a higher target than before. A fix makes the hostPath rules and the graph match a sensitive path however the manifest writes it, so `/run/docker.sock` or `/var/run//docker.sock` is no longer reported as a generic hostPath.
