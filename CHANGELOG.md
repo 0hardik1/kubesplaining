@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-05
+
+This release shows where a cluster still uses cryptography that a quantum computer can break, and it closes a privacy gap in `snapshot.json`. A new `pqc` module reports two kinds of risk. The key exchange of the API endpoint is a risk now, because recorded traffic can be decrypted later, and it has a fix today. The certificates and signing keys of the cluster are planning items. A new Cryptography tab lists every algorithm the scan saw. With no new flag the module reports nothing above Medium, so an existing `--ci-mode` gate does not fail because of it. The collector no longer stores the `kubectl.kubernetes.io/last-applied-configuration` annotation, which put Secret and ConfigMap values into the snapshot for objects made with `kubectl apply`. Treat snapshot files from v1.5.0 and earlier as sensitive. `report.html` is about a tenth of its earlier size, because the page stores most tabs compressed. Check two things before you upgrade: the compressed tabs need JavaScript and a current browser, and a text search of `report.html` does not find the text of those tabs.
+
 ### Added
 
 - **Post-quantum readiness: a `pqc` module, eight rules, and a Cryptography tab.** kubesplaining now finds the public-key cryptography of a cluster and tells you which parts a quantum computer can break. The module separates two risks. A classical key exchange is a risk now, because recorded traffic can be decrypted later, and it has a fix today. A classical certificate or signing key is a planning item, because Kubernetes v1.37 and earlier have no post-quantum signature option for the control plane. See [docs/pqc.md](docs/pqc.md).
@@ -19,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **`report.html` is about a tenth of its v1.4.0 size.** The file stores the Attack paths, Findings, Least privilege, and Compliance tabs gzip-compressed, and the page unpacks them in the browser when it opens. The content of the report does not change. On the e2e fixture (811 findings, 288 attack paths) the default report is 0.7 MB, down from 8.6 MB, and the `--max-findings 20` report is 0.5 MB, down from 4.5 MB. The Summary tab stays plain HTML, and so does the Least privilege tab of a `--least-privilege-only` report. Two things are different for a reader. The packed tabs need JavaScript and a browser that has `DecompressionStream` (Chrome 80, Firefox 113, Safari 16.4, or later); without them the page shows the Summary tab and a note in place of each packed tab. A text search of the file, such as `grep`, does not find text from the packed tabs, so point scripts at `findings.json`.
+- **`report.html` is about a tenth of its v1.5.0 size.** The file stores the Attack paths, Findings, Least privilege, Compliance, and Cryptography tabs gzip-compressed, and the page unpacks them in the browser when it opens. The content of the report does not change. On the e2e fixture (992 findings, 445 attack paths) the default report is 1.0 MB, down from 13.0 MB in v1.5.0, and the `--max-findings 20` report is 0.7 MB, down from 8.4 MB. The Summary tab stays plain HTML, and so does the Least privilege tab of a `--least-privilege-only` report. Two things are different for a reader. The packed tabs need JavaScript and a browser that has `DecompressionStream` (Chrome 80, Firefox 113, Safari 16.4, or later); without them the page shows the Summary tab and a note in place of each packed tab. A text search of the file, such as `grep`, does not find text from the packed tabs, so point scripts at `findings.json`.
 
 ### Fixed
 
@@ -320,7 +324,8 @@ The differentiator is **graph-based privilege-escalation path detection**: BFS f
 - Forbidden/Unauthorized list errors are downgraded to `CollectionWarnings` rather than aborting — locked-down clusters still produce a useful partial-snapshot report.
 - Vulnerability disclosure: GitHub Private Vulnerability Reporting only. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/0hardik1/kubesplaining/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/0hardik1/kubesplaining/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/0hardik1/kubesplaining/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/0hardik1/kubesplaining/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/0hardik1/kubesplaining/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/0hardik1/kubesplaining/compare/v1.2.0...v1.3.0
