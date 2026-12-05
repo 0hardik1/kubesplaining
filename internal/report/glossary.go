@@ -383,6 +383,16 @@ var Techniques = map[string]TechniqueExplainer{
 			{Note: "Read the label PSA enforces today; a write that sets it to privileged disables the standard for every later pod", Cmd: "kubectl get namespace <namespace> -o jsonpath='{.metadata.labels.pod-security\\.kubernetes\\.io/enforce}'"},
 		},
 	},
+	"pqc_harvest_now_decrypt_later": {
+		Title: "Harvest now, decrypt later",
+		Plain: template.HTML(`<p>A TLS connection agrees on its encryption key with a <strong>key exchange</strong>. The classical key exchanges (<code>X25519</code>, <code>P-256</code>, <code>P-384</code>, finite-field Diffie-Hellman) are safe against the computers of today, but a quantum computer that runs Shor's algorithm can calculate the key from the handshake messages. Those messages are not encrypted, so an attacker can record a connection now and decrypt it when such a computer exists. Everything in the connection (Secrets, tokens, kubeconfig contents) is then exposed.</p><p>The defense is a hybrid group such as <code>X25519MLKEM768</code>. It combines a classical key exchange with ML-KEM (FIPS 203), and an attacker must break both parts. Kubernetes v1.33 and later negotiate it by default when the client and the server both have it.</p>`),
+		Mitre: "T1040 - Network Sniffing",
+	},
+	"pqc_signature_forgery": {
+		Title: "Signature forgery with a quantum computer",
+		Plain: template.HTML(`<p>A certificate or a ServiceAccount token is trusted because of its <strong>signature</strong>. RSA, ECDSA and EdDSA signatures are safe against the computers of today, but a quantum computer that runs Shor's algorithm can calculate a private key from its public key. The public key is not a secret: it is in every certificate and in the published JWKS of the cluster. With the private key of a CA, an attacker can issue a certificate for any identity. With a token signing key, an attacker can write a token for any ServiceAccount.</p><p>The attack must happen while the key is still trusted, so it does not work on recorded data, and no public attack does it today. The defense is a post-quantum signature such as ML-DSA (FIPS 204). Until the platform supports one, use the strongest classical key (RSA 3072 or more, or ECDSA P-384) and make key rotation a routine task.</p>`),
+		Mitre: "T1649 - Steal or Forge Authentication Certificates",
+	},
 	"pod_bind_placement": {
 		Title: "Pod binding: acting as the scheduler",
 		Plain: template.HTML(`<p>The <code>pods/binding</code> subresource (and the legacy <code>bindings</code> resource) is the write kube-scheduler makes to place a pod: it sets <code>spec.nodeName</code>. The API server validates only that the target is a named Node, so a subject holding <code>create</code> on it places any pending pod on any node without the scheduler's checks. The kubelet still re-checks resource fit, node affinity, <code>nodeName</code>, and host ports, so the bind cannot overcommit a node, but taints with the <code>NoSchedule</code> effect only steer the scheduler; the kubelet enforces <code>NoExecute</code> alone.</p><p> The control-plane taint is <code>NoSchedule</code>, so a direct bind puts a tenant pod next to the API server's static pods and PKI directory. Paired with pod creation, that is control-plane co-residency on demand, which turns a later host escape from the pod into control-plane access.</p>`),
@@ -872,6 +882,12 @@ func TechniqueKeyForFinding(f models.Finding) string {
 		return "csr_approve"
 	case f.RuleID == "KUBE-PRIVESC-024":
 		return "csr_sign"
+	case f.RuleID == "KUBE-PQC-KEX-001":
+		return "pqc_harvest_now_decrypt_later"
+	case strings.HasPrefix(f.RuleID, "KUBE-PQC-"):
+		// Every other pqc rule is about a signature key: a certificate, a CA,
+		// or the token signing key.
+		return "pqc_signature_forgery"
 	case f.RuleID == "KUBE-CSR-001", f.RuleID == "KUBE-CSR-002":
 		// The CSR-object rules are evidence that the certificates path was used,
 		// not a permission to use it, but the technique copy is the same one a

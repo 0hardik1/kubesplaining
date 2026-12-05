@@ -135,6 +135,14 @@ var wave1RulePrefixes = []string{
 	// standard preset reserves the slots and future bundle PRs do not collide.
 	// "KUBE-CLOUD-*",                  // cloud module (aws-auth, IRSA, IMDS, provider)
 	// "KUBE-PRIVESC-PATH-AWS-*",       // cloud-flavored privesc paths added by Unit 4
+	//
+	// Post-quantum readiness (pqc module). The rules surface by default at Low
+	// or Medium. An operator on a managed service, who cannot change the
+	// control-plane keys, can mute the three control-plane rules in their own
+	// exclusions file with the patterns below.
+	// "KUBE-PQC-CERT-001",             // API server serving certificate
+	// "KUBE-PQC-TRUST-001*",           // trusted CA certificates
+	// "KUBE-PQC-TOKEN-001",            // ServiceAccount token signing key
 }
 
 // Preset returns one of the built-in exclusion profiles. "standard" (default) suppresses built-in

@@ -9,8 +9,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/0hardik1/kubesplaining/internal/cryptoinfo"
 	"github.com/0hardik1/kubesplaining/internal/models"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -49,6 +51,12 @@ type Options struct {
 	IncludeManagedFields bool // when false, strip managedFields to keep snapshots small
 	Parallelism          int  // max concurrent list requests against the API server
 	BuildVersion         string
+	// InspectTLSSecrets opts in to reading the public certificate of each
+	// kubernetes.io/tls Secret (tls.crt, and ca.crt when present) so the pqc
+	// analyzer can report its key algorithm. Only a derived summary is kept, and
+	// tls.key is never read. Off by default: without it the collector reads no
+	// Secret value at all.
+	InspectTLSSecrets bool
 }
 
 // Collector lists cluster resources and produces a models.Snapshot.
@@ -96,6 +104,13 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 		missing            []string
 	)
 
+	// certIndex collects the derived certificate summaries (algorithm, key size,
+	// validity dates, fingerprint) that the pqc analyzer reads. Several list tasks
+	// add to it; the index does its own locking. certParseFailures counts the
+	// certificate blocks that did not parse, so one warning can report them.
+	certIndex := cryptoinfo.NewIndex()
+	var certParseFailures atomic.Int64
+
 	recordWarning := func(message string) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -137,10 +152,66 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 		}()
 	}
 
+	// runBestEffort is runTask for the cryptography observations. They add
+	// context to a scan and are never the reason a scan fails: a refused request
+	// is recorded as a missing permission, and any other error as a warning.
+	runBestEffort := func(resource string, fn func() error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			concurrencyLimiter <- struct{}{}
+			defer func() { <-concurrencyLimiter }()
+
+			if err := fn(); err != nil {
+				if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+					recordMissing(resource, err)
+					return
+				}
+				recordWarning(fmt.Sprintf("%s: %v", resource, err))
+			}
+		}()
+	}
+
 	if version, err := c.client.Discovery().ServerVersion(); err == nil {
 		snapshot.Metadata.ClusterVersion = version.String()
+		snapshot.Metadata.APIServerGoVersion = version.GoVersion
 	} else {
 		recordWarning(fmt.Sprintf("server version: %v", err))
+	}
+
+	// The TLS handshake probe of the API endpoint. It is the only observed
+	// signal for key exchange: it shows which group the endpoint negotiates
+	// with a client that offers the post-quantum hybrid groups, and whether the
+	// endpoint has an ML-KEM-1024 group.
+	runBestEffort("apiserver-tls-handshake", func() error {
+		observation, err := probeAPIServerTLS(ctx, c.config)
+		if err != nil {
+			return err
+		}
+		mu.Lock()
+		snapshot.Crypto.APIServerTLS = observation
+		mu.Unlock()
+		return nil
+	})
+
+	// The public keys that verify ServiceAccount tokens. Fake clients used in
+	// tests have no REST client, so the request is skipped for them.
+	if restClient := c.client.Discovery().RESTClient(); restClient != nil {
+		runBestEffort("serviceaccount-issuer-jwks", func() error {
+			keys, err := fetchServiceAccountKeys(ctx, restClient)
+			if err != nil {
+				if apierrors.IsNotFound(err) {
+					// The API server does not serve issuer discovery.
+					return fmt.Errorf("the API server does not serve %s", serviceAccountJWKSPath)
+				}
+				return err
+			}
+			mu.Lock()
+			snapshot.Crypto.ServiceAccountKeys = keys
+			snapshot.Crypto.ServiceAccountKeysObserved = true
+			mu.Unlock()
+			return nil
+		})
 	}
 
 	runTask("namespaces", func() error {
@@ -386,6 +457,9 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 				Annotations: item.Annotations,
 				Labels:      item.Labels,
 			})
+			if c.opts.InspectTLSSecrets {
+				certParseFailures.Add(int64(indexTLSSecretCertificates(certIndex, item)))
+			}
 		}
 
 		mu.Lock()
@@ -417,6 +491,9 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 			} else if len(item.Data) > 0 {
 				snapshotItem.Data = redactConfigMapValues(item.Data)
 			}
+			// A named public CA bundle (kube-root-ca.crt and the like): keep a
+			// summary of each certificate. The values are still blanked above.
+			certParseFailures.Add(int64(IndexConfigMapCertificates(certIndex, item)))
 
 			items = append(items, snapshotItem)
 		}
@@ -521,8 +598,9 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 	runTask("certificatesigningrequests", func() error {
 		// CSRs are cluster-scoped (no namespace filter). The collector keeps
 		// SignerName + Usages + the approval Conditions; we deliberately drop the
-		// raw .Spec.Request PEM because analyzers never inspect signing-request
-		// payloads and we don't want them in offline snapshots.
+		// raw .Spec.Request PEM because we don't want signing-request payloads in
+		// offline snapshots. The one thing read from the request is the algorithm
+		// and size of its public key (see sanitizeCSR).
 		list, err := c.client.CertificatesV1().CertificateSigningRequests().List(ctx, metav1.ListOptions{})
 		if err != nil {
 			return err
@@ -681,6 +759,7 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 			items := make([]models.APIServiceSummary, 0, len(list.Items))
 			for _, item := range list.Items {
 				items = append(items, models.APIServiceSummaryFromObject(item.Object))
+				certParseFailures.Add(int64(IndexAPIServiceCertificates(certIndex, item.Object)))
 			}
 			mu.Lock()
 			snapshot.Resources.APIServices = items
@@ -720,6 +799,27 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 			})
 		}
 
+		// cert-manager Certificates name the key algorithm of each certificate
+		// they request. They hold no key material.
+		if hasGroup("cert-manager.io") {
+			runTask("cert-manager.certificates", func() error {
+				list, err := c.dynamic.Resource(certManagerCertificatesGVR).List(ctx, metav1.ListOptions{})
+				if err != nil {
+					return err
+				}
+				items := make([]models.CertManagerCertificate, 0, len(list.Items))
+				for _, item := range list.Items {
+					if c.includeNamespace(item.GetNamespace()) {
+						items = append(items, models.CertManagerCertificateFromObject(item.Object))
+					}
+				}
+				mu.Lock()
+				snapshot.Resources.CertManagerCertificates = items
+				mu.Unlock()
+				return nil
+			})
+		}
+
 		if hasGroup("templates.gatekeeper.sh") {
 			runTask("gatekeeper.constrainttemplates", func() error {
 				gvr := schema.GroupVersionResource{Group: "templates.gatekeeper.sh", Version: "v1", Resource: "constrainttemplates"}
@@ -736,6 +836,12 @@ func (c *Collector) Collect(ctx context.Context) (models.Snapshot, error) {
 	}
 
 	wg.Wait()
+
+	snapshot.Crypto.Certificates = certIndex.List()
+	snapshot.Crypto.TLSSecretsInspected = c.opts.InspectTLSSecrets
+	if failed := certParseFailures.Load(); failed > 0 {
+		warnings = append(warnings, fmt.Sprintf("certificates: %d certificate fields or blocks could not be parsed and are missing from the cryptography inventory", failed))
+	}
 
 	snapshot.Metadata.CollectionWarnings = dedupeStrings(warnings)
 	snapshot.Metadata.PermissionsMissing = dedupeStrings(missing)
@@ -945,7 +1051,8 @@ func sanitizeMutatingAdmissionPolicyBinding(obj admissionregistrationv1.Mutating
 // models.CSR shape the analyzers need: name, signer, requester identity (without the
 // raw PEM Request body), key usages, and the approval Conditions. Approved is set true
 // when any condition has Type=Approved and Status=True so callers don't have to scan
-// Conditions themselves.
+// Conditions themselves. RequestKey is the algorithm and size of the public key in the
+// request, read for the pqc analyzer; the request body and its Subject are not kept.
 func sanitizeCSR(obj certificatesv1.CertificateSigningRequest) models.CSR {
 	usages := make([]string, 0, len(obj.Spec.Usages))
 	for _, u := range obj.Spec.Usages {
@@ -972,6 +1079,7 @@ func sanitizeCSR(obj certificatesv1.CertificateSigningRequest) models.CSR {
 		Groups:      append([]string(nil), obj.Spec.Groups...),
 		Conditions:  conditions,
 		Approved:    approved,
+		RequestKey:  cryptoinfo.RequestKeyFromPEM(obj.Spec.Request),
 		Annotations: obj.Annotations,
 		Labels:      obj.Labels,
 	}

@@ -29,7 +29,7 @@ func parseComplianceFilter(values []string) ([]string, error) {
 			}
 			slug := compliance.ResolveFramework(part)
 			if slug == "" {
-				return nil, fmt.Errorf("unknown --compliance framework %q (supported: cis, nsa)", part)
+				return nil, fmt.Errorf("unknown --compliance framework %q (supported: cis, nsa, pqc)", part)
 			}
 			if _, ok := seen[slug]; ok {
 				continue

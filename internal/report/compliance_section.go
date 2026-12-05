@@ -187,6 +187,8 @@ func complianceFrameworkCSSKey(slug string) string {
 		return "cis"
 	case compliance.FrameworkNSA:
 		return "nsa"
+	case compliance.FrameworkNISTPQC:
+		return "pqc"
 	default:
 		return "other"
 	}

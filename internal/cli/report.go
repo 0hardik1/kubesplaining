@@ -143,7 +143,7 @@ func NewReportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&metadataFile, "metadata-file", "", "Optional path to scan metadata JSON")
 	cmd.Flags().IntVar(&maxFindings, "max-findings", 0, "Shorten the regenerated report.html: list every attack path plus the top N of the other findings by severity/score. 0, the default, lists every finding. JSON, CSV, and SARIF output always get every finding.")
 	cmd.Flags().BoolVar(&allFindings, "all-findings", false, "List every finding in the regenerated report.html. This is the default; the flag overrides --max-findings and stays for scripts that pass it.")
-	cmd.Flags().StringSliceVar(&complianceFilters, "compliance", nil, "Filter findings to those mapped to one or more frameworks (repeatable / comma-separated). Supported: cis, nsa.")
+	cmd.Flags().StringSliceVar(&complianceFilters, "compliance", nil, "Filter findings to those mapped to one or more frameworks (repeatable / comma-separated). Supported: cis, nsa, pqc.")
 	cmd.Flags().BoolVar(&remediationPatches, "remediation-patches", false, "Preserve structured remediation hints in the regenerated report. Off by default; pass the flag when regenerating a scan that was run with --remediation-patches.")
 
 	return cmd
