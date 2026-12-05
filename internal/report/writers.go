@@ -144,7 +144,17 @@ func writeHTMLWithOptions(path string, snapshot models.Snapshot, findings []mode
 	}
 	defer func() { _ = file.Close() }()
 
+	// The tab that opens first is written as plain HTML, and the other panels
+	// are packed. See pack.go.
+	panels := &panelRenderer{plain: opts.DefaultTab}
+	if panels.plain == "" {
+		panels.plain = "summary"
+	}
+
 	tmpl, err := template.New("report").Funcs(template.FuncMap{
+		// panel renders the "panel-<name>" template for one tab: as plain HTML
+		// for the tab that opens first, gzip-compressed for the others.
+		"panel": panels.render,
 		"lower": func(value any) string {
 			return strings.ToLower(fmt.Sprint(value))
 		},
@@ -335,6 +345,7 @@ func writeHTMLWithOptions(path string, snapshot models.Snapshot, findings []mode
 	if err != nil {
 		return fmt.Errorf("parse html template: %w", err)
 	}
+	panels.tmpl = tmpl
 
 	data := BuildHTMLData(snapshot, findings)
 	data.Admission = admission

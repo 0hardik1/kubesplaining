@@ -365,11 +365,7 @@ func TestHTMLReportPageContract(t *testing.T) {
 		t.Fatalf("Write html: %v", err)
 	}
 
-	htmlBytes, err := os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(htmlBytes)
+	html := readReportHTML(t, tmpDir)
 
 	mustContain := []string{
 		`script-src 'unsafe-inline'`,
@@ -449,11 +445,7 @@ func TestHTMLReportHidesEvidenceWhenAllKeysSuppressed(t *testing.T) {
 	if _, err := Write(tmpDir, []string{"html"}, snapshot, findings); err != nil {
 		t.Fatalf("Write html: %v", err)
 	}
-	htmlBytes, err := os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(htmlBytes)
+	html := readReportHTML(t, tmpDir)
 
 	// Sanity: the OBSERVED ATTACK CHAIN block still rendered — that's what justifies
 	// hiding Evidence in the first place.
@@ -528,11 +520,7 @@ func TestHTMLReportAlternateCopyNamesTheCutAtBothSites(t *testing.T) {
 	if _, err := Write(tmpDir, []string{"html"}, snapshot, findings); err != nil {
 		t.Fatalf("Write html: %v", err)
 	}
-	htmlBytes, err := os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(htmlBytes)
+	html := readReportHTML(t, tmpDir)
 
 	// Premise: both alternate blocks rendered at all (one per render site). Without
 	// this the assertions below would pass just as happily against a report that
@@ -591,11 +579,7 @@ func TestHTMLReportRendersTruncationBanner(t *testing.T) {
 		t.Fatalf("expected truncation-info.json in written artifacts: %v", written)
 	}
 
-	htmlBytes, err := os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(htmlBytes)
+	html := readReportHTML(t, tmpDir)
 
 	if !strings.Contains(html, `<div class="truncation-banner"`) {
 		t.Errorf("expected .truncation-banner div in HTML output")
@@ -666,11 +650,7 @@ func TestHTMLReportOmitsTruncationBannerWhenNotTruncated(t *testing.T) {
 		}
 	}
 
-	htmlBytes, err := os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(htmlBytes)
+	html := readReportHTML(t, tmpDir)
 
 	if strings.Contains(html, `<div class="truncation-banner"`) {
 		t.Errorf("did not expect .truncation-banner div in HTML when not truncated")

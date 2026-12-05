@@ -68,7 +68,7 @@ After modules return, the engine post-processes the combined findings list:
 
 The same finding list is serialized into:
 
-- **HTML** — self-contained (CSS/JS inlined via Go's `embed`), executive summary, per-module sections, severity counts, category breakdown, per-finding educational copy.
+- **HTML** — self-contained (CSS/JS inlined via Go's `embed`), executive summary, per-module sections, severity counts, category breakdown, per-finding educational copy. Each tab after the one that opens first is written gzip-compressed (`internal/report/pack.go`) and unpacked by `report.js` in the browser, because the per-finding prose repeats: the file is about a tenth of the plain page.
 - **JSON** — the raw `[]Finding` for programmatic consumption.
 - **CSV** — triage-friendly, one row per finding.
 - **SARIF** — for GitHub code scanning / IDE integration.

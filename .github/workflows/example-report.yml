@@ -39,9 +39,15 @@ jobs:
           cp .tmp/e2e-report-full/findings.json _site/findings.json
           cp .tmp/e2e-report-full/triage.csv    _site/triage.csv
 
+      # Name the artifact per attempt. A re-run keeps the artifacts of the
+      # earlier attempts, and deploy-pages fails when it finds more than one
+      # artifact with the same name.
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+          name: github-pages-${{ github.run_attempt }}
 
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

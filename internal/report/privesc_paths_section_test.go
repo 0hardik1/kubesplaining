@@ -1,8 +1,6 @@
 package report
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -107,11 +105,7 @@ func TestHTMLReportRendersPrivescPathsTab(t *testing.T) {
 	if _, err := Write(tmpDir, []string{"html"}, snapshot, findings); err != nil {
 		t.Fatalf("Write html: %v", err)
 	}
-	htmlBytes, err := os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(htmlBytes)
+	html := readReportHTML(t, tmpDir)
 
 	mustContain := []string{
 		`data-tab="paths"`,                            // tab button + section both carry this
@@ -154,11 +148,7 @@ func TestHTMLReportOmitsPrivescTabWhenNoPaths(t *testing.T) {
 	if _, err := Write(tmpDir, []string{"html"}, snapshot, findings); err != nil {
 		t.Fatalf("Write html: %v", err)
 	}
-	htmlBytes, err := os.ReadFile(filepath.Join(tmpDir, "report.html"))
-	if err != nil {
-		t.Fatalf("read report.html: %v", err)
-	}
-	html := string(htmlBytes)
+	html := readReportHTML(t, tmpDir)
 
 	for _, needle := range []string{`id="tab-paths"`, `id="tabbtn-paths"`} {
 		if strings.Contains(html, needle) {

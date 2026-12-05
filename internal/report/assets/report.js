@@ -1,10 +1,65 @@
-// Kubesplaining HTML report: tab routing, findings filters, attack-path graph
-// highlights, and glossary hovers. No dependencies; the report must work as a
-// single self-contained file opened from disk.
-(function () {
+// Kubesplaining HTML report: unpacking the packed panels, tab routing, findings
+// filters, attack-path graph highlights, and glossary hovers. No dependencies;
+// the report must work as a single self-contained file opened from disk.
+(function start() {
   'use strict';
 
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  // --- Packed panels ---------------------------------------------------------
+  // Every panel except the one that opens first is stored gzip-compressed, as
+  // base64 text in a <script data-pack> element (internal/report/pack.go). The
+  // prose of the findings repeats, so the compressed page is about a tenth of
+  // the size. The code below this block expects the whole page in the DOM, so
+  // unpack every panel first, then run start() again. On that second run no
+  // packed panel is left: each one is now its content, or a note that says why
+  // it is not.
+  function inflate(b64) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).text();
+  }
+  function unpackFailed(el) {
+    var note = document.createElement('p');
+    note.className = 'banner';
+    note.textContent = 'The ' + (el.getAttribute('data-label') || 'next') + ' section could not be unpacked. Open the report in a current browser (Chrome 80, Firefox 113, Safari 16.4, or later). The findings.json file from the same scan has every finding.';
+    var host = el.parentNode;
+    host.innerHTML = '';
+    host.appendChild(note);
+  }
+  var packed = $$('script[data-pack]');
+  if (packed.length) {
+    // The tab that opens first is plain HTML. Show it now, so the page is not
+    // empty while the other panels unpack, and so a tool that captures the
+    // page at the load event gets it. A link into the report (a hash) asks for
+    // another place, and the routing below goes there after the unpack.
+    if (!window.location.hash) {
+      var first = document.body.getAttribute('data-active-tab');
+      $$('section.panel[data-tab="' + first + '"]').forEach(function (p) { p.classList.add('is-active'); });
+      $$('.tab[data-tab="' + first + '"]').forEach(function (b) { b.setAttribute('aria-selected', 'true'); });
+    }
+    var left = packed.length;
+    var settle = function () {
+      if (--left > 0) return;
+      // A packed panel that is still here would start this block again.
+      $$('script[data-pack]').forEach(unpackFailed);
+      start();
+    };
+    packed.forEach(function (el) {
+      var html;
+      try {
+        html = inflate(el.textContent);
+      } catch (_) { // no DecompressionStream, or text that is not base64
+        unpackFailed(el);
+        settle();
+        return;
+      }
+      html.then(function (text) { el.parentNode.innerHTML = text; }, function () { unpackFailed(el); }).then(settle, settle);
+    });
+    return;
+  }
   function splitPaths(s) { return s ? s.split(' ') : []; }
   function intersects(list, set) {
     for (var i = 0; i < list.length; i++) if (set[list[i]]) return true;
