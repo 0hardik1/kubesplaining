@@ -8,6 +8,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/0hardik1/kubesplaining/internal/analyzer"
+	"github.com/0hardik1/kubesplaining/internal/analyzer/pqc"
 	"github.com/0hardik1/kubesplaining/internal/exclusions"
 	"github.com/0hardik1/kubesplaining/internal/manifest"
 	"github.com/0hardik1/kubesplaining/internal/models"
@@ -29,6 +30,8 @@ func NewScanResourceCmd() *cobra.Command {
 		complianceFilters  []string
 		customRulesDir     string
 		remediationPatches bool
+		pqcProfile         string
+		pqcEnforce         bool
 	)
 
 	cmd := &cobra.Command{
@@ -39,12 +42,21 @@ func NewScanResourceCmd() *cobra.Command {
 				return fmt.Errorf("--input-file is required")
 			}
 
+			cryptoProfile, ok := pqc.ParseProfile(pqcProfile)
+			if !ok {
+				return fmt.Errorf("invalid --pqc-profile %q (must be nist or cnsa2)", pqcProfile)
+			}
+
 			snapshot, err := manifest.LoadSnapshot(inputFile, resourceType)
 			if err != nil {
 				return err
 			}
 
-			engine := analyzer.NewWithConfig(analyzer.Config{CustomRulesDir: customRulesDir})
+			engine := analyzer.NewWithConfig(analyzer.Config{
+				CustomRulesDir: customRulesDir,
+				PQCProfile:     string(cryptoProfile),
+				PQCEnforce:     pqcEnforce,
+			})
 			result, err := engine.Analyze(cmd.Context(), snapshot, analyzer.Options{
 				Threshold:          models.SeverityLow,
 				AdmissionMode:      analyzer.AdmissionModeOff,
@@ -89,9 +101,11 @@ func NewScanResourceCmd() *cobra.Command {
 	cmd.Flags().StringSliceVar(&outputFormats, "output-format", []string{"table"}, "Output formats: table,json")
 	cmd.Flags().IntVar(&maxFindings, "max-findings", 0, "Cap the table to the top N findings by severity/score. 0, the default, shows every finding. JSON output always carries every finding.")
 	cmd.Flags().BoolVar(&allFindings, "all-findings", false, "Show every finding in the table. This is the default; the flag overrides --max-findings and stays for scripts that pass it.")
-	cmd.Flags().StringSliceVar(&complianceFilters, "compliance", nil, "Filter findings to those mapped to one or more frameworks (repeatable / comma-separated). Supported: cis, nsa.")
+	cmd.Flags().StringSliceVar(&complianceFilters, "compliance", nil, "Filter findings to those mapped to one or more frameworks (repeatable / comma-separated). Supported: cis, nsa, pqc.")
 	cmd.Flags().StringVar(&customRulesDir, "custom-rules", "", "Directory of user-supplied *.cel.yaml rules to evaluate alongside the built-in modules. See examples/custom-rules/ for the wire format.")
 	cmd.Flags().BoolVar(&remediationPatches, "remediation-patches", false, "Attach structured remediation hints (kubectl patch, Kyverno / Gatekeeper policy, RBAC diff) to every finding. Off by default.")
+	cmd.Flags().StringVar(&pqcProfile, "pqc-profile", "nist", "Post-quantum policy for the pqc module: nist (accept every NIST post-quantum standard) or cnsa2 (accept only ML-KEM-1024 and ML-DSA-87). See docs/pqc.md.")
+	cmd.Flags().BoolVar(&pqcEnforce, "pqc-enforce", false, "Raise pqc findings for keys in the flagged class (RSA below 3072, P-256, EdDSA) to High: cert-manager Certificates, pod certificates and CA bundles in the manifest. Off by default: pqc findings are then Low or informational.")
 
 	return cmd
 }

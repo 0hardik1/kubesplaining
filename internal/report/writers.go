@@ -144,7 +144,17 @@ func writeHTMLWithOptions(path string, snapshot models.Snapshot, findings []mode
 	}
 	defer func() { _ = file.Close() }()
 
+	// The tab that opens first is written as plain HTML, and the other panels
+	// are packed. See pack.go.
+	panels := &panelRenderer{plain: opts.DefaultTab}
+	if panels.plain == "" {
+		panels.plain = "summary"
+	}
+
 	tmpl, err := template.New("report").Funcs(template.FuncMap{
+		// panel renders the "panel-<name>" template for one tab: as plain HTML
+		// for the tab that opens first, gzip-compressed for the others.
+		"panel": panels.render,
 		"lower": func(value any) string {
 			return strings.ToLower(fmt.Sprint(value))
 		},
@@ -335,6 +345,7 @@ func writeHTMLWithOptions(path string, snapshot models.Snapshot, findings []mode
 	if err != nil {
 		return fmt.Errorf("parse html template: %w", err)
 	}
+	panels.tmpl = tmpl
 
 	data := BuildHTMLData(snapshot, findings)
 	data.Admission = admission
@@ -347,6 +358,12 @@ func writeHTMLWithOptions(path string, snapshot models.Snapshot, findings []mode
 	data.UsageInfo = opts.UsageInfo
 	data.LeastPrivilegeOnly = opts.LeastPrivilegeOnly
 	data.MaxPrivescDepth = opts.MaxPrivescDepth
+	// The Cryptography tab is built here, not in BuildHTMLData, because it
+	// needs the --pqc-profile value the scan ran with.
+	if !opts.PQCSkipped {
+		data.Crypto = buildCryptoSection(snapshot, opts.PQCProfile)
+		data.Crypto.linkRules(data.AnchorByID)
+	}
 
 	if err := tmpl.Execute(file, data); err != nil {
 		return fmt.Errorf("render html report: %w", err)

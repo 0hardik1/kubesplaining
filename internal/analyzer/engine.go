@@ -65,6 +65,14 @@ type Config struct {
 	// registered but evaluates to zero findings, keeping the JSON / HTML output
 	// byte-identical to a build that never received the flag.
 	CustomRulesDir string
+	// PQCProfile selects the policy table of the pqc module: "nist" (the
+	// default when empty) or "cnsa2". See internal/analyzer/pqc/policy.go.
+	PQCProfile string
+	// PQCEnforce raises two kinds of pqc finding to High, so a --ci-mode gate
+	// can fail on them: a key exchange that does not meet the profile, and a
+	// key in the flagged class. Off by default: the pqc module then emits
+	// nothing above Medium and cannot break an existing gate.
+	PQCEnforce bool
 }
 
 // NewWithConfig constructs an Engine with the default module set, applying cfg to tunable

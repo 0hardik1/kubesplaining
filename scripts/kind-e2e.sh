@@ -134,6 +134,47 @@ step "Capturing snapshot"
   --kubeconfig "${KUBECONFIG_PATH}" \
   --output-file "${ROOT_DIR}/.tmp/e2e-snapshot.json" | prefix_ok
 
+step "Verifying the snapshot holds no applied manifests"
+# Client-side `kubectl apply` writes the full applied manifest of an object into
+# the kubectl.kubernetes.io/last-applied-configuration annotation. For a Secret
+# or a ConfigMap, that manifest holds the values that the collector keeps out of
+# the snapshot. The collector must drop the annotation from every object, and
+# keep the other annotations.
+#
+# Two fixtures are the regression cases. Both are applied with `kubectl apply`:
+#   - Secret secrets-bundle/ingress-tls: stringData with a private key block.
+#   - ConfigMap pqc-readiness/istio-ca-root-cert: data with a CA certificate.
+E2E_SNAPSHOT="${ROOT_DIR}/.tmp/e2e-snapshot.json"
+LAST_APPLIED_KEY="kubectl.kubernetes.io/last-applied-configuration"
+# First check the cluster side. If the live objects do not carry the annotation
+# with these values, the snapshot checks below prove nothing.
+LIVE_SECRET_MANIFEST="$(kubectl --kubeconfig "${KUBECONFIG_PATH}" get secret ingress-tls -n secrets-bundle -o json \
+  | jq -r --arg key "${LAST_APPLIED_KEY}" '.metadata.annotations[$key] // ""')"
+if [[ "${LIVE_SECRET_MANIFEST}" != *"BEGIN PRIVATE KEY"* ]]; then
+  echo "expected the live Secret secrets-bundle/ingress-tls to carry ${LAST_APPLIED_KEY} with the private key block of the fixture" >&2
+  exit 1
+fi
+LIVE_CONFIGMAP_MANIFEST="$(kubectl --kubeconfig "${KUBECONFIG_PATH}" get configmap istio-ca-root-cert -n pqc-readiness -o json \
+  | jq -r --arg key "${LAST_APPLIED_KEY}" '.metadata.annotations[$key] // ""')"
+if [[ "${LIVE_CONFIGMAP_MANIFEST}" != *"BEGIN CERTIFICATE"* ]]; then
+  echo "expected the live ConfigMap pqc-readiness/istio-ca-root-cert to carry ${LAST_APPLIED_KEY} with the CA certificate of the fixture" >&2
+  exit 1
+fi
+for forbidden in "last-applied-configuration" "BEGIN PRIVATE KEY" "BEGIN CERTIFICATE"; do
+  if rg -qF -- "${forbidden}" "${E2E_SNAPSHOT}"; then
+    echo "the snapshot must not contain '${forbidden}', found on $(rg -cF -- "${forbidden}" "${E2E_SNAPSHOT}") line(s) of ${E2E_SNAPSHOT}" >&2
+    exit 1
+  fi
+done
+# The other annotations of the same Secret must stay: KUBE-SECRETS-TLS-EXPIRY-001
+# reads cert-manager.io/not-after.
+KEPT_ANNOTATION="$(jq -r '[.resources.secrets_metadata[] | select(.namespace == "secrets-bundle" and .name == "ingress-tls")][0].annotations["cert-manager.io/not-after"] // ""' "${E2E_SNAPSHOT}")"
+if [[ "${KEPT_ANNOTATION}" != "2024-01-01T00:00:00Z" ]]; then
+  echo "expected the snapshot to keep cert-manager.io/not-after on Secret secrets-bundle/ingress-tls, got '${KEPT_ANNOTATION}'" >&2
+  exit 1
+fi
+ok "the cluster holds the annotation, the snapshot holds no applied manifest, and other annotations are kept"
+
 step "Synthesizing audit log for least-privilege fixtures"
 # kind does not surface kube-apiserver audit logs by default, so we synthesize a
 # small one with timestamps anchored to "now" - that keeps every event inside the

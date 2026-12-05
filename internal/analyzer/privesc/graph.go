@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/0hardik1/kubesplaining/internal/hostpath"
 	"github.com/0hardik1/kubesplaining/internal/kubeversion"
 	"github.com/0hardik1/kubesplaining/internal/models"
 	"github.com/0hardik1/kubesplaining/internal/permissions"
@@ -1303,20 +1304,23 @@ func podEscapeReasons(pod corev1.Pod) []string {
 }
 
 // isSensitiveHostPath reports whether a hostPath value is one of the well-known escape-enabling mounts.
+// It compares canonical paths (see hostpath.Canonical), so "/var/run//docker.sock",
+// "/run/docker.sock" and "/etc/" match like their usual spellings.
 func isSensitiveHostPath(path string) bool {
 	sensitive := []string{
 		"/",
 		"/etc",
 		"/etc/kubernetes",
-		"/var/run/docker.sock",
-		"/var/run/containerd/containerd.sock",
-		"/var/run/crio/crio.sock",
+		"/run/docker.sock",
+		"/run/containerd/containerd.sock",
+		"/run/crio/crio.sock",
 		"/var/lib/kubelet",
 		"/var/lib/etcd",
 		"/var/log",
 	}
+	p := hostpath.Canonical(path)
 	for _, s := range sensitive {
-		if path == s {
+		if p == s {
 			return true
 		}
 	}

@@ -1,0 +1,55 @@
+# Fixture for the pqc module (post-quantum readiness).
+#
+# One ConfigMap, no workload. The collector reads public CA certificates from a
+# short list of named trust-bundle ConfigMaps, and `istio-ca-root-cert` is on
+# that list. The certificate below is a self-signed CA with an ECDSA P-256 key,
+# which the policy table puts in the quantum-vulnerable class. So this fixture
+# always gives one KUBE-PQC-TRUST-001 finding, whatever keys the control plane
+# of the test cluster uses.
+#
+# The other pqc rules in the goldens come from the kind control plane itself:
+# kubeadm creates an RSA 2048 serving certificate (KUBE-PQC-CERT-001), RSA 2048
+# cluster and front-proxy CAs (KUBE-PQC-TRUST-001), and an RSA 2048 token
+# signing key (KUBE-PQC-TOKEN-001). KUBE-PQC-KEX-001 must NOT fire: kind runs
+# Kubernetes v1.33 or later, which negotiates the X25519MLKEM768 hybrid group.
+#
+# The fixture has its own namespace. An empty namespace also gives
+# namespace-level findings from other modules (for example
+# KUBE-NETPOL-COVERAGE-001). Those rule IDs are in the goldens already, from the
+# other fixtures.
+#
+# The certificate is public data. Its private key was deleted when the fixture
+# was made, so nothing can be signed with it. To make a new one:
+#
+#   openssl ecparam -name prime256v1 -genkey -noout -out ca.key
+#   openssl req -x509 -new -key ca.key -sha256 -days 3650 \
+#     -subj "/O=kubesplaining e2e fixture/CN=pqc-fixture mesh root" \
+#     -addext "basicConstraints=critical,CA:TRUE" \
+#     -addext "keyUsage=critical,keyCertSign,cRLSign" -out ca.crt
+#   rm ca.key
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pqc-readiness
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: istio-ca-root-cert
+  namespace: pqc-readiness
+data:
+  root-cert.pem: |
+    -----BEGIN CERTIFICATE-----
+    MIIB7jCCAZOgAwIBAgIUWnXvn0kxtIiqyFp4YQ7HJEScAu8wCgYIKoZIzj0EAwIw
+    RDEiMCAGA1UECgwZa3ViZXNwbGFpbmluZyBlMmUgZml4dHVyZTEeMBwGA1UEAwwV
+    cHFjLWZpeHR1cmUgbWVzaCByb290MB4XDTI2MTIwNDIzNDQwMFoXDTM2MTIwMTIz
+    NDQwMFowRDEiMCAGA1UECgwZa3ViZXNwbGFpbmluZyBlMmUgZml4dHVyZTEeMBwG
+    A1UEAwwVcHFjLWZpeHR1cmUgbWVzaCByb290MFkwEwYHKoZIzj0CAQYIKoZIzj0D
+    AQcDQgAEMS7jVnhiXfNg+V3ioOV/1Pe7jlD302ZjQ0bnIbwVtAjlgHdDTMpfumi/
+    P5GrDdZSqnQaiC7sYJrlnf+X2RG6m6NjMGEwHQYDVR0OBBYEFC8HSpKFS5yt80wA
+    Ny7zWMqpyuTcMB8GA1UdIwQYMBaAFC8HSpKFS5yt80wANy7zWMqpyuTcMA8GA1Ud
+    EwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMCA0kAMEYCIQDC
+    fYYNlaxtoe5RYZKVV6FEYrbJl3p+LWEevPPtUUecFAIhAJh9YfbTMlRdxamQCJ3i
+    o5veiS7kAT5fMesLvJcH6Kjb
+    -----END CERTIFICATE-----
