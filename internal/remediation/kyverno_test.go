@@ -1,9 +1,11 @@
 package remediation
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/0hardik1/kubesplaining/internal/hostpath"
 	"github.com/0hardik1/kubesplaining/internal/models"
 	"gopkg.in/yaml.v3"
 )
@@ -120,8 +122,13 @@ func TestKyvernoPoliciesParse(t *testing.T) {
 				if rule.Validate.Message == "" {
 					t.Errorf("%s: spec.rules[%d].validate.message is empty", ruleID, i)
 				}
-				if rule.Validate.Pattern == nil && rule.Validate.AnyPattern == nil {
-					t.Errorf("%s: spec.rules[%d].validate has neither pattern nor anyPattern", ruleID, i)
+				if rule.Validate.Pattern == nil && rule.Validate.AnyPattern == nil && len(rule.Validate.Foreach) == 0 {
+					t.Errorf("%s: spec.rules[%d].validate has no pattern, anyPattern or foreach", ruleID, i)
+				}
+				for j, fe := range rule.Validate.Foreach {
+					if fe.List == "" || fe.Deny == nil {
+						t.Errorf("%s: spec.rules[%d].validate.foreach[%d] needs list and deny", ruleID, i, j)
+					}
 				}
 				if rule.Match.Any == nil {
 					t.Errorf("%s: spec.rules[%d].match.any is missing", ruleID, i)
@@ -198,5 +205,57 @@ type kyvernoRuleShape struct {
 		Message    string `yaml:"message"`
 		Pattern    any    `yaml:"pattern"`
 		AnyPattern any    `yaml:"anyPattern"`
+		Foreach    []struct {
+			List string `yaml:"list"`
+			Deny any    `yaml:"deny"`
+		} `yaml:"foreach"`
 	} `yaml:"validate"`
+}
+
+// TestKyvernoHostPathPoliciesMatchSpellings checks the four targeted hostPath
+// policies end to end on their text: each carries the spelling pattern for
+// its rule's path, the pattern catches odd spellings of that path, and it
+// leaves look-alike paths alone. Detection and policy are tied together in
+// podsec's TestKyvernoPolicyBlocksEveryFlaggedSpelling.
+func TestKyvernoHostPathPoliciesMatchSpellings(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		ruleID    string
+		canonical string
+		match     []string
+		noMatch   []string
+	}{
+		{"KUBE-ESCAPE-006", "/", []string{"/", "//", "/.", "/./"}, []string{"/data", "/.x"}},
+		{"KUBE-ESCAPE-005", "/run/docker.sock",
+			[]string{"/var/run/docker.sock", "/run/docker.sock", "/var/run//docker.sock", "/var/./run/docker.sock/"},
+			[]string{"/var/run/docker.sock.bak", "/srv/var/run/docker.sock", "/var/run"}},
+		{"KUBE-CONTAINERD-SOCKET-001", "/run/containerd/containerd.sock",
+			[]string{"/var/run/containerd/containerd.sock", "/run/containerd//containerd.sock/."},
+			[]string{"/run/containerd", "/var/run/containerd/containerd.sock2"}},
+		{"KUBE-ESCAPE-008", "/var/log",
+			[]string{"/var/log", "/var/log/", "//var/./log"},
+			[]string{"/var/log/pods", "/var/logs"}},
+	}
+	for _, tc := range cases {
+		raw := ForKyverno(tc.ruleID, models.Finding{RuleID: tc.ruleID})
+		pattern := hostpath.SpellingPattern(tc.canonical)
+		if !strings.Contains(raw, "regex_match('"+pattern+"', element.hostPath.path)") {
+			t.Errorf("%s: policy does not test element.hostPath.path against %s", tc.ruleID, pattern)
+		}
+		if strings.Contains(raw, "X(path)") {
+			t.Errorf("%s: policy still uses the X(path) negation anchor, which rejects every hostPath", tc.ruleID)
+		}
+		re := regexp.MustCompile(pattern)
+		for _, p := range tc.match {
+			if !re.MatchString(p) {
+				t.Errorf("%s: pattern does not match %q", tc.ruleID, p)
+			}
+		}
+		for _, p := range tc.noMatch {
+			if re.MatchString(p) {
+				t.Errorf("%s: pattern matches %q", tc.ruleID, p)
+			}
+		}
+	}
 }
