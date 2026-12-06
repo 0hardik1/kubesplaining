@@ -20,16 +20,16 @@ import (
 //     re-listing the configuration.
 //   - KUBE-ADMISSION-002: objectSelector keys on a workload-controlled label.
 //     There is no clean kubectl patch (the right answer is to stop using label
-//     selectors), so we emit only a Kyverno ClusterPolicy that achieves the
+//     selectors), so we emit only a Kyverno ValidatingPolicy that achieves the
 //     same gating against an immutable field.
 //   - KUBE-ADMISSION-003: namespaceSelector excludes sensitive namespaces. We
 //     emit a JSON `remove` op when Evidence carries the indices, otherwise a
-//     `kubectl edit` fallback, plus a Kyverno ClusterPolicy that enforces no
+//     `kubectl edit` fallback, plus a Kyverno ValidatingPolicy that enforces no
 //     kube-system exemption.
 //   - KUBE-ADMISSION-NO-POLICY-ENGINE-001: cluster has no PSA enforce labels
 //     and no policy engine. We emit a multi-line `kubectl label namespace`
 //     command (since there is no specific Resource) plus a Kyverno
-//     ClusterPolicy that enforces the PSS restricted profile cluster-wide.
+//     ValidatingPolicy that enforces the PSS restricted profile cluster-wide.
 func ForAdmission(ruleID string, finding models.Finding) *models.RemediationHint {
 	switch ruleID {
 	case "KUBE-ADMISSION-001":
@@ -78,7 +78,7 @@ func admissionFailurePolicyPatch(finding models.Finding) *models.RemediationHint
 	return commandOnlyHint(target, command)
 }
 
-// admissionObjectSelectorPolicy emits a Kyverno ClusterPolicy only. The
+// admissionObjectSelectorPolicy emits a Kyverno ValidatingPolicy only. The
 // underlying issue is that the webhook gates admission on a label the workload
 // author controls (e.g. `objectSelector.matchLabels.audit=enabled`), which any
 // attacker who can submit a Pod can omit. No kubectl patch fixes that: the
@@ -98,7 +98,7 @@ func admissionObjectSelectorPolicy(finding models.Finding) *models.RemediationHi
 // webhook's namespaceSelector exemption list. When Evidence carries the
 // webhook index, the matchExpressions index, and the values index we emit a
 // JSON `remove` op against the precise slot; otherwise we degrade to
-// `kubectl edit`. Either way the hint also includes a Kyverno ClusterPolicy
+// `kubectl edit`. Either way the hint also includes a Kyverno ValidatingPolicy
 // that enforces "no kube-system exemption" so the cluster cannot regress.
 func admissionNamespaceSelectorPatch(finding models.Finding) *models.RemediationHint {
 	target, ok := patchTargetFromFinding(finding)
@@ -137,7 +137,7 @@ func admissionNamespaceSelectorPatch(finding models.Finding) *models.Remediation
 // admissionNoPolicyEngineHint is a cluster-wide posture finding: there is no
 // specific Resource to patch. We emit a `kubectl label namespace` example
 // command (with <ns> as a placeholder so the reader knows to fill it in)
-// alongside a Kyverno ClusterPolicy that enforces the PSS restricted profile
+// alongside a Kyverno ValidatingPolicy that enforces the PSS restricted profile
 // across all namespaces. Both are valid mitigations: PSA labels are quick to
 // apply on existing clusters, and a policy engine is the durable answer.
 func admissionNoPolicyEngineHint(finding models.Finding) *models.RemediationHint {
@@ -239,8 +239,9 @@ func (e admissionEvidence) intKey(key string) (int, bool) {
 //
 // The text below is intentionally inline (not pulled from kyverno.go) so the
 // admission generator owns the wording for its own rules. The structure
-// follows the same conventions as the existing podsec policies in kyverno.go:
-// validationFailureAction=enforce, failurePolicy=Fail, background=true.
+// follows the same conventions as the podsec policies in kyverno.go: a
+// policies.kyverno.io/v1 ValidatingPolicy with validationActions [Deny],
+// failurePolicy Fail and background evaluation on.
 
 // kyvernoAdmissionObjectSelectorReplacement is the policy emitted for
 // KUBE-ADMISSION-002. The comment block explains why an objectSelector
@@ -248,155 +249,100 @@ func (e admissionEvidence) intKey(key string) (int, bool) {
 // gates on `metadata.ownerReferences` so a Pod cannot dodge enforcement by
 // simply omitting the label: a Pod that is part of a controlled workload
 // has an ownerReference set by the kube-controller-manager, an unprivileged
-// user cannot suppress that. Operators should adjust the pattern to match
+// user cannot suppress that. Operators should adjust the expression to match
 // their environment (e.g. require a specific namespace annotation set by
 // a trusted admission controller).
-const kyvernoAdmissionObjectSelectorReplacement = `apiVersion: kyverno.io/v1
-kind: ClusterPolicy
-metadata:
-  name: admission-enforce-without-label-selectors
-  annotations:
-    policies.kyverno.io/title: Enforce admission gating without workload-controlled labels
-    policies.kyverno.io/category: Admission Control
-    policies.kyverno.io/severity: medium
-    policies.kyverno.io/description: >-
-      Webhook objectSelectors keyed on Pod labels are trivially bypassable: a
+//
+// Autogen is off: a controller's pod template never carries ownerReferences,
+// so the rewritten check would reject every Deployment.
+var kyvernoAdmissionObjectSelectorReplacement = kyvernoPolicyHeader("admission-enforce-without-label-selectors",
+	"Enforce admission gating without workload-controlled labels", "Admission Control", "medium",
+	`Webhook objectSelectors keyed on Pod labels are trivially bypassable: a
       workload author can omit the label and the webhook will skip enforcement.
       This policy demonstrates gating on metadata.ownerReferences instead, an
-      immutable field set by the controller manager. Generated by kubesplaining
-      for KUBE-ADMISSION-002.
-spec:
-  validationFailureAction: enforce
-  background: true
-  failurePolicy: Fail
-  rules:
-  - name: require-owner-reference-for-pods
-    match:
-      any:
-      - resources:
-          kinds:
-          - Pod
-    exclude:
-      any:
-      - resources:
-          namespaces:
-          - kube-system
-          - kube-public
-          - kube-node-lease
-          - kyverno
-    validate:
-      message: "Pods must be created via a controller (Deployment, StatefulSet, etc.) so admission gating cannot be bypassed by omitting a label."
-      pattern:
-        metadata:
-          ownerReferences:
-          - kind: "?*"
+      immutable field set by the controller manager.`, "KUBE-ADMISSION-002") +
+	kyvernoEnforce + kyvernoBackground + `  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - ""
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - pods
+` + kyvernoExcludeSystemNamespaces + `  validations:
+  - expression: "object.metadata.?ownerReferences.orValue([]).exists(r, r.kind != '')"
+    message: Pods must be created via a controller (Deployment, StatefulSet, etc.) so admission gating cannot be bypassed by omitting a label.
 `
 
 // kyvernoAdmissionNoSystemExemption is the policy paired with
-// KUBE-ADMISSION-003. It enforces that no Pod in kube-system runs without
-// PSA restricted enforcement so the exemption the offending webhook carved
-// out is closed by a second line of defense.
-const kyvernoAdmissionNoSystemExemption = `apiVersion: kyverno.io/v1
-kind: ClusterPolicy
-metadata:
-  name: admission-no-system-exemption
-  annotations:
-    policies.kyverno.io/title: Forbid carving kube-system out of admission policies
-    policies.kyverno.io/category: Admission Control
-    policies.kyverno.io/severity: medium
-    policies.kyverno.io/description: >-
-      Webhooks that exempt kube-system give every attacker a known landing zone
-      where Pod Security Standards are not enforced. This policy mirrors the
-      PSS restricted profile and applies it specifically inside kube-system so
-      a webhook exemption alone is not enough to disable enforcement. Generated
-      by kubesplaining for KUBE-ADMISSION-003.
-spec:
-  validationFailureAction: enforce
-  background: true
-  failurePolicy: Fail
-  rules:
-  - name: kube-system-pss-restricted
-    match:
-      any:
-      - resources:
-          kinds:
-          - Pod
-          namespaces:
-          - kube-system
-    validate:
-      message: "Pods in kube-system must comply with the PSS restricted profile (no privileged, no hostPath, runAsNonRoot)."
-      pattern:
-        spec:
-          =(hostNetwork): "false"
-          =(hostPID): "false"
-          =(hostIPC): "false"
-          containers:
-          - =(securityContext):
-              =(privileged): "false"
-              =(allowPrivilegeEscalation): "false"
-              runAsNonRoot: true
+// KUBE-ADMISSION-003. It checks Pods (and, through autogen, controllers) in
+// kube-system against the core of the PSS restricted profile so the exemption
+// the offending webhook carved out is closed by a second line of defense.
+var kyvernoAdmissionNoSystemExemption = kyvernoPolicyHeader("admission-no-system-exemption",
+	"Forbid carving kube-system out of admission policies", "Admission Control", "medium",
+	`Webhooks that exempt kube-system give every attacker a known landing zone
+      where Pod Security Standards are not enforced. This policy applies the
+      core of the PSS restricted profile inside kube-system (no host
+      namespaces, no privileged containers, no privilege escalation, run as
+      non-root) so a webhook exemption alone is not enough to disable
+      enforcement.`, "KUBE-ADMISSION-003") +
+	kyvernoEnforce + kyvernoBackground + kyvernoPodMatch + `    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: In
+        values:
+        - kube-system
+` + kyvernoContainersVariable + `  validations:
+  - expression: >-
+      !object.spec.?hostNetwork.orValue(false) &&
+      !object.spec.?hostPID.orValue(false) &&
+      !object.spec.?hostIPC.orValue(false) &&
+      variables.containers.all(c,
+      !c.?securityContext.?privileged.orValue(false) &&
+      !c.?securityContext.?allowPrivilegeEscalation.orValue(false) &&
+      c.?securityContext.?runAsNonRoot.orValue(
+      object.spec.?securityContext.?runAsNonRoot.orValue(false)))
+    message: Pods in kube-system must not use host namespaces, privileged containers or privilege escalation, and must run as non-root.
 `
 
 // kyvernoAdmissionRestrictedBaseline is the policy emitted for
 // KUBE-ADMISSION-NO-POLICY-ENGINE-001. It mirrors the PSS restricted
-// profile as a single Kyverno ClusterPolicy so a cluster that lacks both
+// profile as a single Kyverno ValidatingPolicy so a cluster that lacks both
 // PSA labels and a policy engine can adopt one in a single apply.
-const kyvernoAdmissionRestrictedBaseline = `apiVersion: kyverno.io/v1
-kind: ClusterPolicy
-metadata:
-  name: enforce-restricted-baseline
-  annotations:
-    policies.kyverno.io/title: Enforce PSS restricted across all namespaces
-    policies.kyverno.io/category: Pod Security Standards (Restricted)
-    policies.kyverno.io/severity: high
-    policies.kyverno.io/description: >-
-      The cluster has neither PSA enforce labels nor a policy engine. This
-      policy installs the PSS restricted profile as a single ClusterPolicy:
-      no privileged containers, no host namespaces, runAsNonRoot, drop
-      ALL capabilities, RuntimeDefault seccomp profile. Excludes built-in
-      control-plane namespaces. Generated by kubesplaining for
-      KUBE-ADMISSION-NO-POLICY-ENGINE-001.
-spec:
-  validationFailureAction: enforce
-  background: true
-  failurePolicy: Fail
-  rules:
-  - name: restricted-profile
-    match:
-      any:
-      - resources:
-          kinds:
-          - Pod
-          - Deployment
-          - DaemonSet
-          - StatefulSet
-          - Job
-          - CronJob
-          - ReplicaSet
-          - ReplicationController
-    exclude:
-      any:
-      - resources:
-          namespaces:
-          - kube-system
-          - kube-public
-          - kube-node-lease
-          - kyverno
-    validate:
-      message: "Pods must satisfy the PSS restricted profile."
-      pattern:
-        spec:
-          =(hostNetwork): "false"
-          =(hostPID): "false"
-          =(hostIPC): "false"
-          containers:
-          - securityContext:
-              runAsNonRoot: true
-              allowPrivilegeEscalation: false
-              =(privileged): "false"
-              capabilities:
-                drop:
-                - ALL
-              seccompProfile:
-                type: RuntimeDefault
+var kyvernoAdmissionRestrictedBaseline = kyvernoPolicyHeader("enforce-restricted-baseline",
+	"Enforce PSS restricted across all namespaces", "Pod Security Standards (Restricted)", "high",
+	`The cluster has neither PSA enforce labels nor a policy engine. This
+      policy installs the PSS restricted profile as a single ValidatingPolicy:
+      no privileged containers, no host namespaces, runAsNonRoot, no privilege
+      escalation, drop ALL capabilities, RuntimeDefault or Localhost seccomp
+      profile. Excludes built-in control-plane namespaces.`, "KUBE-ADMISSION-NO-POLICY-ENGINE-001") +
+	kyvernoEnforce + kyvernoBackground + kyvernoPodPolicy + kyvernoContainersVariable + `  validations:
+  - expression: >-
+      !object.spec.?hostNetwork.orValue(false) &&
+      !object.spec.?hostPID.orValue(false) &&
+      !object.spec.?hostIPC.orValue(false)
+    message: Pods must not use hostNetwork, hostPID or hostIPC.
+  - expression: >-
+      variables.containers.all(c,
+      !c.?securityContext.?privileged.orValue(false) &&
+      c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false &&
+      'ALL' in c.?securityContext.?capabilities.?drop.orValue([]))
+    message: Every container must be unprivileged, set allowPrivilegeEscalation to false and drop ALL capabilities.
+  - expression: >-
+      variables.containers.all(c,
+      c.?securityContext.?runAsNonRoot.orValue(
+      object.spec.?securityContext.?runAsNonRoot.orValue(false)))
+    message: runAsNonRoot must be true for every container, at the pod level or on the container.
+  - expression: >-
+      variables.containers.all(c,
+      c.?securityContext.?seccompProfile.?type.orValue(
+      object.spec.?securityContext.?seccompProfile.?type.orValue(''))
+      in ['RuntimeDefault', 'Localhost'])
+    message: seccompProfile.type must be RuntimeDefault or Localhost for every container, at the pod level or on the container.
 `

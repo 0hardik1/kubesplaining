@@ -124,7 +124,7 @@ func TestForSecretsConfigMap001(t *testing.T) {
 
 // TestForSecretsConfigMap002 confirms the CoreDNS rule produces a Kyverno-only
 // hint: no kubectl patch (the safe fix needs operator judgement) but a
-// ClusterPolicy that locks down future writes.
+// ValidatingPolicy that locks down future writes.
 func TestForSecretsConfigMap002(t *testing.T) {
 	t.Parallel()
 
@@ -141,8 +141,8 @@ func TestForSecretsConfigMap002(t *testing.T) {
 	if hint.KyvernoPolicy == "" {
 		t.Fatal("KyvernoPolicy is empty")
 	}
-	if !strings.Contains(hint.KyvernoPolicy, "kind: ClusterPolicy") {
-		t.Errorf("KyvernoPolicy missing kind: ClusterPolicy\n%s", hint.KyvernoPolicy)
+	if !strings.Contains(hint.KyvernoPolicy, "kind: ValidatingPolicy") {
+		t.Errorf("KyvernoPolicy missing kind: ValidatingPolicy\n%s", hint.KyvernoPolicy)
 	}
 	if !strings.Contains(hint.KyvernoPolicy, "coredns") {
 		t.Errorf("KyvernoPolicy should mention coredns\n%s", hint.KyvernoPolicy)
@@ -170,8 +170,8 @@ func TestForSecrets001(t *testing.T) {
 	if !strings.Contains(hint.Patch.Command, "-n default") {
 		t.Errorf("Patch.Command missing namespace: %s", hint.Patch.Command)
 	}
-	if hint.KyvernoPolicy == "" || !strings.Contains(hint.KyvernoPolicy, "kind: ClusterPolicy") {
-		t.Errorf("KyvernoPolicy missing kind: ClusterPolicy:\n%s", hint.KyvernoPolicy)
+	if hint.KyvernoPolicy == "" || !strings.Contains(hint.KyvernoPolicy, "kind: ValidatingPolicy") {
+		t.Errorf("KyvernoPolicy missing kind: ValidatingPolicy:\n%s", hint.KyvernoPolicy)
 	}
 	if !strings.Contains(hint.KyvernoPolicy, "service-account-token") {
 		t.Errorf("KyvernoPolicy should target legacy SA token shape:\n%s", hint.KyvernoPolicy)
@@ -180,7 +180,7 @@ func TestForSecrets001(t *testing.T) {
 
 // TestForSecrets002 asserts the kube-system Opaque secret rule emits a 3-line
 // shell pipeline that copies the secret out and then deletes the original,
-// paired with a Kyverno ClusterPolicy.
+// paired with a Kyverno ValidatingPolicy.
 func TestForSecrets002(t *testing.T) {
 	t.Parallel()
 
@@ -203,8 +203,8 @@ func TestForSecrets002(t *testing.T) {
 			t.Errorf("Patch.Command missing %q\ncommand: %s", want, hint.Patch.Command)
 		}
 	}
-	if hint.KyvernoPolicy == "" || !strings.Contains(hint.KyvernoPolicy, "kind: ClusterPolicy") {
-		t.Errorf("KyvernoPolicy missing kind: ClusterPolicy:\n%s", hint.KyvernoPolicy)
+	if hint.KyvernoPolicy == "" || !strings.Contains(hint.KyvernoPolicy, "kind: ValidatingPolicy") {
+		t.Errorf("KyvernoPolicy missing kind: ValidatingPolicy:\n%s", hint.KyvernoPolicy)
 	}
 	if !strings.Contains(hint.KyvernoPolicy, "kube-system") {
 		t.Errorf("KyvernoPolicy should mention kube-system:\n%s", hint.KyvernoPolicy)

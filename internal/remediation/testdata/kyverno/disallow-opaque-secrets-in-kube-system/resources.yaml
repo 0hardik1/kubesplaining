@@ -1,0 +1,45 @@
+# Resources for the Kyverno policy disallow-opaque-secrets-in-kube-system. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-creds
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+data:
+  k: dg==
+type: Opaque
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: untyped
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+data:
+  k: dg==
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tls
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: kube-system
+data:
+  k: dg==
+type: kubernetes.io/tls
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-creds
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: default
+data:
+  k: dg==
+type: Opaque

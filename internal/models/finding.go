@@ -63,15 +63,16 @@ type Finding struct {
 
 // RemediationHint is the structured fix payload attached to a Finding. Every field is
 // optional so analyzers can fill in whichever surface they support: a kubectl patch (the
-// imperative fix), a Kyverno / Gatekeeper ClusterPolicy (the admission-time prevention),
+// imperative fix), a Kyverno / Gatekeeper policy (the admission-time prevention),
 // and an RBAC diff (the minimal binding / role edit that breaks a privesc chain). HTML
 // renders these conditionally; JSON serializes them as a single nested object; SARIF
 // surfaces the whole struct as one extra property so downstream tools can parse it.
 type RemediationHint struct {
 	// Patch is a kubectl strategic-merge / merge / JSON patch against a specific target.
 	Patch *KubectlPatch `json:"patch,omitempty"`
-	// KyvernoPolicy is raw YAML for an equivalent Kyverno ClusterPolicy that would have
-	// blocked the offending configuration at admission time.
+	// KyvernoPolicy is raw YAML for an equivalent Kyverno ValidatingPolicy
+	// (policies.kyverno.io/v1, Kyverno 1.17 or later) that would have blocked the
+	// offending configuration at admission time.
 	KyvernoPolicy string `json:"kyverno_policy,omitempty"`
 	// GatekeeperPolicy is raw YAML for an OPA Gatekeeper ConstraintTemplate + Constraint
 	// pair equivalent to KyvernoPolicy. Both fields can be populated for the same finding.

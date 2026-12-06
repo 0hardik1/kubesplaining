@@ -1,0 +1,35 @@
+# Resources for the Kyverno policy disallow-legacy-sa-token-secrets. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: legacy-token
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+data:
+  k: dg==
+type: kubernetes.io/service-account-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-creds
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+data:
+  k: dg==
+type: Opaque
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: legacy-token
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+data:
+  k: dg==
+type: kubernetes.io/service-account-token

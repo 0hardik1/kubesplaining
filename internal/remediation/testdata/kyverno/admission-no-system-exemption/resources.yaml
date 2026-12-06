@@ -1,0 +1,183 @@
+# Resources for the Kyverno policy admission-no-system-exemption. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: kube-system
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-privileged
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      privileged: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-host-network
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+spec:
+  securityContext:
+    runAsNonRoot: true
+  hostNetwork: true
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-root
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-escalation
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-in-default
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      privileged: true
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+        securityContext:
+          privileged: true
+metadata:
+  name: bad-deployment
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+---
+apiVersion: apps/v1
+kind: DaemonSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+        securityContext:
+          privileged: true
+metadata:
+  name: bad-daemonset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: bad
+        spec:
+          securityContext:
+            runAsNonRoot: true
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+            securityContext:
+              privileged: true
+          restartPolicy: Never
+metadata:
+  name: bad-cronjob
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+---
+apiVersion: apps/v1
+kind: DaemonSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: good
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: good-daemonset
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: kube-system

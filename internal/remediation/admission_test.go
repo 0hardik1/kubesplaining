@@ -117,8 +117,8 @@ func TestForAdmissionObjectSelectorEmitsKyvernoOnly(t *testing.T) {
 	if hint.KyvernoPolicy == "" {
 		t.Errorf("expected a Kyverno policy body for ADMISSION-002")
 	}
-	if !strings.Contains(hint.KyvernoPolicy, "apiVersion: kyverno.io/v1") {
-		t.Errorf("KyvernoPolicy does not look like a Kyverno ClusterPolicy: %s", hint.KyvernoPolicy)
+	if !strings.Contains(hint.KyvernoPolicy, "apiVersion: policies.kyverno.io/v1") {
+		t.Errorf("KyvernoPolicy does not look like a Kyverno ValidatingPolicy: %s", hint.KyvernoPolicy)
 	}
 	if !strings.Contains(hint.KyvernoPolicy, "ownerReferences") {
 		t.Errorf("expected KyvernoPolicy to reference ownerReferences as the gating field, got: %s", hint.KyvernoPolicy)

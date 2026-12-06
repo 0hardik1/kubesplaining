@@ -1,0 +1,2 @@
+1.19
+The policy matches namespace UPDATEs only, and the Kyverno CLI simulates an UPDATE from 1.19.

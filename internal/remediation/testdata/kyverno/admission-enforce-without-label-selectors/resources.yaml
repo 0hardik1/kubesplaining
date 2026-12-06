@@ -1,0 +1,84 @@
+# Resources for the Kyverno policy admission-enforce-without-label-selectors. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: owned
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+  ownerReferences:
+  - apiVersion: apps/v1
+    kind: ReplicaSet
+    name: web-abc
+    uid: 00000000-0000-0000-0000-000000000001
+    controller: true
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bare
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bare-in-kube-system
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: kube-system
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: web
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: web-deployment
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: web
+        spec:
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+          restartPolicy: Never
+metadata:
+  name: web-cronjob
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: default

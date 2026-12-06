@@ -165,7 +165,7 @@ The Cryptography tab is built from the snapshot, not from the findings. An exclu
 | Pod certificates | Set `keyType` to `ECDSAP384` or `RSA3072`. Add an admission policy that limits the values | The v1.37 API has no post-quantum `keyType` |
 | cert-manager Certificates | Set `spec.privateKey` to ECDSA 384 or RSA 3072 or more, with `rotationPolicy: Always`. Add an admission policy | The cert-manager design for ML-DSA keys targets alpha in v1.22 behind the `MLDSAPrivateKeys` feature gate |
 
-Pass `--remediation-patches` to get a `kubectl patch` command for a pod certificate or a single cert-manager Certificate, and a Kyverno policy and a Gatekeeper constraint that keep a weak key type out. The Rego of the Gatekeeper constraints was tested with `opa`. The Kyverno policies were checked for structure only, not against a live Kyverno, so test them in audit mode first.
+Pass `--remediation-patches` to get a `kubectl patch` command for a pod certificate or a single cert-manager Certificate, and a Kyverno policy and a Gatekeeper constraint that keep a weak key type out. The Rego of the Gatekeeper constraints was tested with `opa`. The Kyverno policies are `ValidatingPolicy` objects for Kyverno 1.17 or later. They were tested with the Kyverno CLI against sample Certificates and Pods, not against a live Kyverno, so test them in audit mode first (`validationActions: [Audit]`).
 
 ## Limits
 

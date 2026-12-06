@@ -153,9 +153,9 @@ func TestIsSensitivePVHostPathIgnoresSpelling(t *testing.T) {
 // generated Kyverno policies: for each spelling the analyzer flags with a
 // targeted rule, the policy that rule's finding offers must match the path as
 // written, and no targeted policy may match a path the analyzer leaves to the
-// generic KUBE-HOSTPATH-001. The policies match with regex_match, so the test
-// reads the pattern out of the policy text and runs it with Go's RE2, the
-// engine Kyverno's regex_match uses.
+// generic KUBE-HOSTPATH-001. The policies match with CEL's matches(), so the
+// test reads the pattern out of the policy text and runs it with Go's RE2,
+// the engine CEL's matches() uses.
 func TestKyvernoPolicyBlocksEveryFlaggedSpelling(t *testing.T) {
 	t.Parallel()
 
@@ -164,7 +164,7 @@ func TestKyvernoPolicyBlocksEveryFlaggedSpelling(t *testing.T) {
 	for _, ruleID := range targeted {
 		m := kyvernoRegexMatch.FindStringSubmatch(remediation.ForKyverno(ruleID, models.Finding{RuleID: ruleID}))
 		if m == nil {
-			t.Fatalf("Kyverno policy for %s has no regex_match condition", ruleID)
+			t.Fatalf("Kyverno policy for %s has no matches() call", ruleID)
 		}
 		patterns[ruleID] = regexp.MustCompile(m[1])
 	}
@@ -183,4 +183,4 @@ func TestKyvernoPolicyBlocksEveryFlaggedSpelling(t *testing.T) {
 	}
 }
 
-var kyvernoRegexMatch = regexp.MustCompile(`regex_match\('([^']+)'`)
+var kyvernoRegexMatch = regexp.MustCompile(`hostPath\.path\.matches\('([^']+)'`)
