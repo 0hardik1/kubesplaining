@@ -2,8 +2,8 @@ package podsec
 
 import (
 	"fmt"
-	"strings"
 
+	"github.com/0hardik1/kubesplaining/internal/hostpath"
 	"github.com/0hardik1/kubesplaining/internal/models"
 	"github.com/0hardik1/kubesplaining/internal/scoring"
 	corev1 "k8s.io/api/core/v1"
@@ -18,7 +18,8 @@ import (
 // Mirror the prefix list in podsec/analyzer.go's hostPath switch (and a few
 // extra well-known credential dirs that are covered by the generic case there).
 // The match is exact path or path prefix (so `/var/lib/kubelet/...` matches
-// `/var/lib/kubelet`).
+// `/var/lib/kubelet`), on canonical paths, so the /var/run entries also cover
+// their /run spellings.
 var sensitivePVHostPathPaths = []string{
 	"/",
 	"/etc",
@@ -36,27 +37,26 @@ var sensitivePVHostPathPaths = []string{
 
 // isSensitivePVHostPath reports whether path is one of (or under) the
 // well-known sensitive node directories that turn a PVC mount into a node
-// takeover primitive. An empty path is never sensitive.
+// takeover primitive. Paths are compared in canonical form (see
+// hostpath.Canonical), so "//etc", "/var/lib/./kubelet" and "/run/docker.sock"
+// match like their usual spellings. An empty path is never sensitive.
 func isSensitivePVHostPath(path string) bool {
-	if path == "" {
+	clean := hostpath.Canonical(path)
+	if clean == "" {
 		return false
 	}
-	// Normalise trailing slashes ("/etc/" -> "/etc") but preserve the bare "/"
-	// case: TrimRight("/", "/") returns "", which would never match. Treat any
-	// all-slashes input as the root.
-	clean := strings.TrimRight(path, "/")
-	if clean == "" {
-		clean = "/"
-	}
 	for _, sensitive := range sensitivePVHostPathPaths {
-		if clean == sensitive {
-			return true
-		}
 		// Treat anything under a sensitive directory as sensitive too (e.g.
 		// `/var/lib/kubelet/pods` is just as bad as `/var/lib/kubelet`). The
-		// exception is `/`, which trivially matches everything, but it's
-		// already covered by the equality check above.
-		if sensitive != "/" && strings.HasPrefix(clean, sensitive+"/") {
+		// exception is `/`, which would match everything, so it matches only
+		// the root itself.
+		if sensitive == "/" {
+			if clean == "/" {
+				return true
+			}
+			continue
+		}
+		if hostpath.Under(clean, sensitive) {
 			return true
 		}
 	}

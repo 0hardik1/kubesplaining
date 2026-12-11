@@ -160,7 +160,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
 
 ## What it checks
 
-105 stable rule IDs across 11 modules today, plus the privilege-escalation graph that chains them. Full per-rule severity, detection logic, and remediation: [docs/findings.md](docs/findings.md).
+113 stable rule IDs across 12 modules today, plus the privilege-escalation graph that chains them. Full per-rule severity, detection logic, and remediation: [docs/findings.md](docs/findings.md).
 
 | Module | Rules | Focus |
 | --- | --- | --- |
@@ -172,6 +172,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
 | **secrets** | 8 | legacy SA token secrets, credential-like ConfigMap keys, CoreDNS tampering, cross-namespace Secret reach, TLS expiry, stale Secrets |
 | **serviceaccount** | 4 | privileged SAs, default-SA RBAC, DaemonSet token blast-radius |
 | **certificates** | 2 | CertificateSigningRequest objects: a workload ServiceAccount asking for a client cert, or a request against the `legacy-unknown` signer |
+| **pqc** | 8 | post-quantum readiness: the key exchange that the API endpoint negotiates, classical keys in the serving certificate, trusted CA certificates, ServiceAccount token signing keys, pod certificates, cert-manager Certificates, and (opt-in) TLS Secrets. The HTML report adds a **Cryptography** tab with the full inventory. See [docs/pqc.md](docs/pqc.md) |
 | **privesc** | 10 (9 sinks) | graph chains to cluster-admin / system:masters / node-escape / kube-system-secrets / namespace-admin / token-mint / aws-iam-role / traffic-intercept / node-identity. Hops are not only direct grants: workload controllers, catalogued operators steered as confused deputies (Flux, Argo CD, cert-manager, ...), and the CVE-2026-2270 StatefulSet-controller edge all appear as controller-mediated hops, and every path says whether its own recommended cut actually closes the route |
 | **cloud** (EKS) | 9 | aws-auth and EKS Access Entry mappings to system:masters or admin-equivalent roles, IRSA admin roles, IMDS node-role pivot |
 | **leastprivilege** | 4 | granted-but-unused RBAC verbs from audit-log diff; opt-in via `--audit-log`. See [docs/audit-logs.md](docs/audit-logs.md) for setup and the [Least-Privilege analyzer section](#least-privilege-analyzer-audit-log-driven) for the behavior matrix |
@@ -187,7 +188,7 @@ Four-stage pipeline:
 ```
 ┌───────────────┐    ┌───────────────┐    ┌───────────────┐    ┌───────────────┐
 │  Connection   │ →  │  Collection   │ →  │   Analysis    │ →  │    Report     │
-│  kubeconfig   │    │ snapshot.json │    │ 11 modules ∥  │    │  html/json/   │
+│  kubeconfig   │    │ snapshot.json │    │ 12 modules ∥  │    │  html/json/   │
 │ / in-cluster  │    │ RBAC+workload │    │  findings[]   │    │   csv/sarif   │
 └───────────────┘    └───────────────┘    └───────────────┘    └───────────────┘
 ```
@@ -498,10 +499,16 @@ Useful for:
 
 ### Privacy posture for snapshots
 
-The collector never reads raw Secret values (only metadata) and blanks every ConfigMap value through `redactConfigMapValues` so keys survive but payloads do not. Two well-known kube-system ConfigMaps are carve-outs and are stored verbatim because the analyzers that consume them need the values:
+The collector never reads raw Secret values (only metadata) and blanks every ConfigMap value through `redactConfigMapValues` so keys survive but payloads do not.
+
+The collector also removes the `kubectl.kubernetes.io/last-applied-configuration` annotation from every object before it stores the object. Client-side `kubectl apply` writes the full applied manifest into that annotation. On a Secret or a ConfigMap, that manifest contains the values, so the annotation would put them back into the snapshot. All other annotations are stored as they are, because the analyzers read them. If another tool writes object content into an annotation of its own, that content is in the snapshot. kubesplaining v1.5.0 and earlier did not remove the `kubectl` annotation, so a snapshot from one of those versions can contain Secret and ConfigMap values in plain text. Treat such a file as sensitive, or collect the snapshot again and delete the old file.
+
+Two well-known kube-system ConfigMaps are carve-outs and are stored verbatim because the analyzers that consume them need the values:
 
 - `kube-system/aws-auth`: the EKS `mapRoles` / `mapUsers` payload (IAM role and user ARNs, mapped Kubernetes usernames and groups) is read by the cloud `aws-auth` analyzers to name the IAM principal that has cluster-admin reach. A snapshot from an EKS cluster therefore contains the cluster's IAM-to-RBAC trust map verbatim.
 - `kube-system/coredns`: the Corefile value is substring-matched by `KUBE-CONFIGMAP-002` to detect rewrite directives and external DNS forwarders (`forward . 8.8.8.8`, `forward . 1.1.1.1`, `forward . tls://...`).
+
+The `pqc` module needs to know which public-key algorithms the cluster uses. For that, the collector parses public certificates in memory and stores a summary of each one: key algorithm, key size, signature algorithm, validity dates, a SHA-256 fingerprint, and the object that carries it. It does not store the certificate, its subject, or its DNS names. By default it reads certificates from a short list of public CA bundles (`kube-root-ca.crt`, `kube-system/extension-apiserver-authentication`, and the Istio, Linkerd, and OpenShift root-certificate ConfigMaps), from webhook and APIService `caBundle` fields, and from the TLS handshake with the API endpoint. It also stores the key type of each CertificateSigningRequest and of each key in the ServiceAccount issuer JWKS. It reads the public certificate of a TLS Secret only when you pass `--pqc-inspect-tls-secrets`, and it does not read `tls.key` in any mode. See [docs/pqc.md](docs/pqc.md#what-the-module-collects).
 
 Treat snapshot files (and any HTML/JSON/CSV/SARIF reports generated from them) as sensitive when sharing across teams or storing in CI artifact buckets, especially on EKS clusters where the aws-auth carve-out exposes account IDs, IAM role inventory, and SSO group naming conventions. Every other ConfigMap value (including ones not on this allow-list) is blanked.
 
@@ -545,7 +552,7 @@ The module is **opt-in via `--audit-log`**. A plain `kubesplaining scan` (no aud
 | --- | --- | --- |
 | `kubesplaining scan` / `make scan` | No | Same behavior as before; module silently no-ops. |
 | `scan --audit-log <path>` | Used if supplied | LP findings appear alongside the regular findings. |
-| `scan --least-privilege-only --audit-log <path>` | **Yes** (CLI pre-flight errors if missing) | Only LP findings; HTML report opens on the Least privilege tab; Summary / Attack paths / Findings / Compliance tabs are hidden. |
+| `scan --least-privilege-only --audit-log <path>` | **Yes** (CLI pre-flight errors if missing) | Only LP findings; HTML report opens on the Least privilege tab; Summary / Attack paths / Findings / Compliance / Cryptography tabs are hidden. |
 | `make scan-lp AUDIT_LOG=<path>` | **Yes** (Makefile errors if missing) | Same as the focused mode above; convenience target. |
 
 ### Quick start
@@ -635,7 +642,10 @@ To audit what the defaults are hiding, re-run with `--exclusions-preset=none` an
 | `--severity-threshold` | `low` | Hide findings below this severity (`critical` / `high` / `medium` / `low` / `info`). |
 | `--output-format` | `html,json` | Comma-separated list: `html`, `json`, `csv`, `sarif`. |
 | `--output-dir` | `./kubesplaining-report` | Where reports are written. |
-| `--only-modules` / `--skip-modules` | (none) | Scope analyzers (`rbac`, `podsec`, `containersec`, `network`, `admission`, `secrets`, `serviceaccount`, `certificates`, `privesc`, `cloud`, `leastprivilege`). |
+| `--only-modules` / `--skip-modules` | (none) | Scope analyzers (`rbac`, `podsec`, `containersec`, `network`, `admission`, `secrets`, `serviceaccount`, `certificates`, `privesc`, `cloud`, `leastprivilege`, `pqc`). |
+| `--pqc-profile` | `nist` | Post-quantum policy for the `pqc` module: `nist` accepts every NIST post-quantum standard, `cnsa2` accepts only ML-KEM-1024 and ML-DSA-87. See [docs/pqc.md](docs/pqc.md). |
+| `--pqc-enforce` | off | Raise a key exchange that does not meet the profile, and a key in the flagged class (RSA below 3072 bits, P-256, EdDSA), to High so that `--ci-mode` fails on them. On a managed control plane, exclude the three control-plane rules first ([docs/pqc.md](docs/pqc.md#managed-control-planes)). |
+| `--pqc-inspect-tls-secrets` | off | Live collection only: read the public certificate of each `kubernetes.io/tls` Secret and keep its key algorithm, size, and dates. The private key is not read. |
 | `--least-privilege-only` | `false` | Focus mode: hide everything except RBAC tightening opportunities and land on the **Least privilege** tab. Requires `--audit-log`. |
 | `--audit-log` | (none) | Path to a kube-apiserver audit log (file or directory; repeatable). Opt-in: without it the `leastprivilege` module is a no-op. See [docs/audit-logs.md](docs/audit-logs.md) for setup on self-managed, kind, and EKS. |
 | `--audit-source` | `native` | Audit-log format: `native` (kube-apiserver JSON-lines) or `eks` (CloudWatch `filter-log-events` export). |
@@ -655,7 +665,7 @@ To audit what the defaults are hiding, re-run with `--exclusions-preset=none` an
 
 | Format | Use case |
 | --- | --- |
-| HTML | Human review; self-contained, works offline, includes per-finding educational copy |
+| HTML | Human review; self-contained, works offline, includes per-finding educational copy. The tabs after Summary are stored compressed in the file and need JavaScript to open |
 | JSON | Programmatic consumption, snapshot diffing |
 | CSV | Triage spreadsheets |
 | SARIF | GitHub code scanning, IDE integration |

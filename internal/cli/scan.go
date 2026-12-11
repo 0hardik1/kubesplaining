@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/0hardik1/kubesplaining/internal/analyzer"
 	"github.com/0hardik1/kubesplaining/internal/analyzer/leastprivilege"
+	"github.com/0hardik1/kubesplaining/internal/analyzer/pqc"
 	"github.com/0hardik1/kubesplaining/internal/baseline"
 	"github.com/0hardik1/kubesplaining/internal/collector"
 	"github.com/0hardik1/kubesplaining/internal/connection"
@@ -53,6 +55,9 @@ func NewScanCmd(build BuildInfo) *cobra.Command {
 		remediationPatches   bool
 		cloudProvider        string
 		eksAccessEntriesFile string
+		pqcProfile           string
+		pqcEnforce           bool
+		pqcInspectTLSSecrets bool
 		overlaySource        snapshotSource
 	)
 
@@ -68,6 +73,16 @@ func NewScanCmd(build BuildInfo) *cobra.Command {
 			mode, ok := analyzer.ParseAdmissionMode(admissionMode)
 			if !ok {
 				return fmt.Errorf("invalid --admission-mode %q (must be off, attenuate, or suppress)", admissionMode)
+			}
+
+			cryptoProfile, ok := pqc.ParseProfile(pqcProfile)
+			if !ok {
+				return fmt.Errorf("invalid --pqc-profile %q (must be nist or cnsa2)", pqcProfile)
+			}
+			if pqcInspectTLSSecrets && inputFile != "" {
+				// The certificates are read at collection time. A snapshot file
+				// either has them or it does not.
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "note: --pqc-inspect-tls-secrets has no effect with --input-file. Pass it to the `download` (or live `scan`) run that collects the snapshot.")
 			}
 
 			source, ok := usage.ParseSource(auditSource)
@@ -105,6 +120,7 @@ func NewScanCmd(build BuildInfo) *cobra.Command {
 				parallelism:          parallelism,
 				cloudProvider:        cloudProvider,
 				eksAccessEntriesFile: eksAccessEntriesFile,
+				inspectTLSSecrets:    pqcInspectTLSSecrets,
 				overlayPaths:         overlaySource.overlayPaths,
 				overlayDeletes:       overlaySource.overlayDeletes,
 				overlayNamespace:     overlaySource.overlayNamespace,
@@ -127,6 +143,8 @@ func NewScanCmd(build BuildInfo) *cobra.Command {
 			engine := analyzer.NewWithConfig(analyzer.Config{
 				MaxPrivescDepth: maxPrivescDepth,
 				CustomRulesDir:  customRulesDir,
+				PQCProfile:      string(cryptoProfile),
+				PQCEnforce:      pqcEnforce,
 			})
 			result, err := engine.Analyze(cmd.Context(), snapshot, analyzer.Options{
 				OnlyModules:        onlyModules,
@@ -176,6 +194,9 @@ func NewScanCmd(build BuildInfo) *cobra.Command {
 				UsageInfo:          report.UsageInfoFrom(usageIdx),
 				MaxPrivescDepth:    maxPrivescDepth,
 				HTMLFindings:       listed,
+				PQCProfile:         string(cryptoProfile),
+				// The same test as the engine's module selection.
+				PQCSkipped: (len(onlyModules) > 0 && !slices.Contains(onlyModules, "pqc")) || slices.Contains(skipModules, "pqc"),
 			}
 
 			written, err := report.WriteWithOptions(outputDir, outputFormats, snapshot, findings, result.Admission, truncation, reportOpts)
@@ -276,13 +297,16 @@ func NewScanCmd(build BuildInfo) *cobra.Command {
 	cmd.Flags().StringVar(&auditSource, "audit-source", "native", "Audit-log format: native (kube-apiserver JSON-lines) or eks (CloudWatch export from filter-log-events)")
 	cmd.Flags().IntVar(&auditWindowDays, "audit-window-days", 30, "How many days of audit history to consider when computing unused-permission findings")
 	cmd.Flags().BoolVar(&leastPrivilegeOnly, "least-privilege-only", false, "Focus mode: only emit least-privilege findings (UNUSED-*, WILDCARD-USED-PARTIAL-*, STALE-*) and open the Least Privilege tab by default. Requires --audit-log. Cluster-admin bindings are listed for review in the LP tab's inventory table instead of firing as findings.")
-	cmd.Flags().StringSliceVar(&complianceFilters, "compliance", nil, "Filter findings to those mapped to one or more frameworks (repeatable / comma-separated). Supported: cis, nsa. Empty = no filter; the Compliance tab still renders all controls.")
+	cmd.Flags().StringSliceVar(&complianceFilters, "compliance", nil, "Filter findings to those mapped to one or more frameworks (repeatable / comma-separated). Supported: cis, nsa, pqc. Empty = no filter; the Compliance tab still renders all controls.")
 	cmd.Flags().StringVar(&customRulesDir, "custom-rules", "", "Directory of user-supplied *.cel.yaml rules to evaluate alongside the built-in modules. See examples/custom-rules/ for the wire format.")
 	cmd.Flags().StringVar(&baselineFile, "baseline", "", "Path to a previous findings JSON file. When set, a diff.{txt,md,sarif} is written alongside the report and (in --ci-mode) ci-max-* gates count Added findings only, not the absolute scan tally.")
 	cmd.Flags().StringVar(&baselineFormat, "baseline-format", "text", "Format for the baseline diff sidecar: text|markdown|sarif")
 	cmd.Flags().BoolVar(&remediationPatches, "remediation-patches", false, "Attach structured remediation hints (kubectl patch, Kyverno / Gatekeeper policy, RBAC diff) to every finding. Adds to JSON/SARIF output and the 'Structured remediation' section in HTML. Off by default.")
 	cmd.Flags().StringVar(&eksAccessEntriesFile, "eks-access-entries", "", "Path to an EKS access-entries export produced by scripts/eks-access-entries.sh. Enables the KUBE-CLOUD-ACCESSENTRY-* rules; without it an EKS scan reports KUBE-CLOUD-ACCESSENTRY-NOT-EVALUATED-001 because access entries live in the EKS API, not the cluster.")
 	cmd.Flags().StringVar(&cloudProvider, "cloud-provider", "auto", "Cloud provider hint for cloud-aware detectors: auto|eks|gke|aks|none. 'auto' keeps the collector / manifest-loader auto-detection; the concrete names override it; 'none' forces detectors off.")
+	cmd.Flags().StringVar(&pqcProfile, "pqc-profile", "nist", "Post-quantum policy for the pqc module: nist (accept every NIST post-quantum standard) or cnsa2 (accept only ML-KEM-1024 and ML-DSA-87). See docs/pqc.md.")
+	cmd.Flags().BoolVar(&pqcEnforce, "pqc-enforce", false, "Raise two kinds of pqc finding to High, so --ci-mode fails on them: a key exchange that does not meet the profile, and a key in the flagged class (RSA below 3072, P-256, EdDSA). On a managed control plane you cannot change the API server certificate, the cluster CAs or the token signing key: exclude those rules (see docs/pqc.md). Off by default: pqc findings are then Medium or lower.")
+	cmd.Flags().BoolVar(&pqcInspectTLSSecrets, "pqc-inspect-tls-secrets", false, "Live collection only: read the public certificate (tls.crt, ca.crt) of each kubernetes.io/tls Secret and keep its key algorithm, size and dates. The private key (tls.key) is never read. Off by default: no Secret value is read.")
 	bindOverlayFlags(cmd, &overlaySource)
 
 	return cmd
@@ -321,6 +345,7 @@ func loadOrCollectSnapshot(
 	excludeNamespaces []string,
 	includeManagedFields bool,
 	parallelism int,
+	inspectTLSSecrets bool,
 ) (models.Snapshot, error) {
 	if inputFile != "" {
 		return collector.ReadSnapshot(inputFile)
@@ -342,6 +367,7 @@ func loadOrCollectSnapshot(
 		IncludeManagedFields: includeManagedFields,
 		Parallelism:          parallelism,
 		BuildVersion:         build.Version,
+		InspectTLSSecrets:    inspectTLSSecrets,
 	})
 
 	snapshot, err := c.Collect(cmd.Context())

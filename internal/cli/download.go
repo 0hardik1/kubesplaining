@@ -65,6 +65,7 @@ func NewDownloadCmd(build BuildInfo) *cobra.Command {
 		outputFile           string
 		includeManagedFields bool
 		parallelism          int
+		pqcInspectTLSSecrets bool
 	)
 
 	cmd := &cobra.Command{
@@ -88,6 +89,7 @@ func NewDownloadCmd(build BuildInfo) *cobra.Command {
 				IncludeManagedFields: includeManagedFields,
 				Parallelism:          parallelism,
 				BuildVersion:         build.Version,
+				InspectTLSSecrets:    pqcInspectTLSSecrets,
 			})
 
 			snapshot, err := c.Collect(ctx)
@@ -114,6 +116,7 @@ func NewDownloadCmd(build BuildInfo) *cobra.Command {
 	cmd.Flags().StringVar(&outputFile, "output-file", "", "Path to the snapshot JSON output")
 	cmd.Flags().BoolVar(&includeManagedFields, "include-managed-fields", false, "Include managedFields in collected resources")
 	cmd.Flags().IntVar(&parallelism, "parallelism", 10, "Maximum parallel API requests")
+	cmd.Flags().BoolVar(&pqcInspectTLSSecrets, "pqc-inspect-tls-secrets", false, "Read the public certificate (tls.crt, ca.crt) of each kubernetes.io/tls Secret and keep its key algorithm, size and dates in the snapshot. The private key (tls.key) is never read. Off by default: no Secret value is read.")
 
 	return cmd
 }

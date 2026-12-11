@@ -20,14 +20,22 @@ type Snapshot struct {
 	// Cloud holds provider control-plane state supplied out of band (for
 	// example an EKS access-entries export); the collector leaves it empty.
 	Cloud CloudSnapshot `json:"cloud,omitzero"`
+	// Crypto holds derived summaries of the cluster's public-key cryptography
+	// (the API endpoint handshake, token signing keys, certificate algorithms).
+	// The pqc analyzer reads it. See CryptoSnapshot for what is and is not kept.
+	Crypto CryptoSnapshot `json:"crypto,omitzero"`
 }
 
 // SnapshotMetadata records provenance and collection-time context so downstream consumers can reason about what is/isn't present.
 type SnapshotMetadata struct {
-	KubesplainingVersion     string   `json:"kubesplaining_version"`
-	SnapshotTimestamp        string   `json:"snapshot_timestamp"`
-	ClusterName              string   `json:"cluster_name,omitempty"`
-	ClusterVersion           string   `json:"cluster_version,omitempty"`
+	KubesplainingVersion string `json:"kubesplaining_version"`
+	SnapshotTimestamp    string `json:"snapshot_timestamp"`
+	ClusterName          string `json:"cluster_name,omitempty"`
+	ClusterVersion       string `json:"cluster_version,omitempty"`
+	// APIServerGoVersion is the Go toolchain the API server reports for itself
+	// ("go1.24.4"). The TLS stack of every Kubernetes component comes from its Go
+	// version, so this is context for the pqc findings.
+	APIServerGoVersion       string   `json:"api_server_go_version,omitempty"`
 	APIServerURL             string   `json:"api_server_url,omitempty"`
 	CloudProvider            string   `json:"cloud_provider,omitempty"`
 	CollectorIdentity        string   `json:"collector_identity,omitempty"`
@@ -104,6 +112,11 @@ type SnapshotResources struct {
 	// uses presence as a "Gatekeeper installed" signal; per-constraint instances are
 	// dynamically-typed CRDs and are deferred to Phase 3/4.
 	GatekeeperConstraintTemplates []unstructured.Unstructured `json:"gatekeeper_constraint_templates,omitempty"`
+	// CertManagerCertificates are the cluster's cert-manager.io Certificate
+	// resources, reduced to the fields the pqc analyzer reads (key algorithm, key
+	// size, issuer). Collected through the dynamic client, and only when the
+	// cert-manager.io API group is served.
+	CertManagerCertificates []CertManagerCertificate `json:"cert_manager_certificates,omitempty"`
 }
 
 // SecretMetadata stores Secret identifying info and labels/annotations only; raw data is intentionally never collected.
@@ -129,13 +142,17 @@ type ConfigMapSnapshot struct {
 // but SignerName + Usages + the approval Conditions are kept so detectors can identify
 // the kube-apiserver-client signers that lead to cluster-admin via system:masters.
 type CSR struct {
-	Name        string            `json:"name"`
-	SignerName  string            `json:"signer_name,omitempty"`
-	Username    string            `json:"username,omitempty"`   // identity that submitted the CSR
-	Usages      []string          `json:"usages,omitempty"`     // x509 key usages requested
-	Groups      []string          `json:"groups,omitempty"`     // groups asserted by the submitting identity
-	Conditions  []CSRCondition    `json:"conditions,omitempty"` // status conditions: Approved / Denied / Failed
-	Approved    bool              `json:"approved,omitempty"`   // convenience: true when any Approved condition is present
+	Name       string         `json:"name"`
+	SignerName string         `json:"signer_name,omitempty"`
+	Username   string         `json:"username,omitempty"`   // identity that submitted the CSR
+	Usages     []string       `json:"usages,omitempty"`     // x509 key usages requested
+	Groups     []string       `json:"groups,omitempty"`     // groups asserted by the submitting identity
+	Conditions []CSRCondition `json:"conditions,omitempty"` // status conditions: Approved / Denied / Failed
+	Approved   bool           `json:"approved,omitempty"`   // convenience: true when any Approved condition is present
+	// RequestKey is the algorithm and size of the public key in the signing
+	// request. It is a derived summary: the request PEM and its Subject are still
+	// dropped. Nil when the request could not be parsed.
+	RequestKey  *KeyInfo          `json:"request_key,omitempty"`
 	Annotations map[string]string `json:"annotations,omitempty"`
 	Labels      map[string]string `json:"labels,omitempty"`
 }

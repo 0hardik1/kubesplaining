@@ -1,9 +1,13 @@
 package manifest
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/0hardik1/kubesplaining/internal/cryptoinfo/cryptotest"
 )
 
 func TestLoadSnapshotFromManifestFile(t *testing.T) {
@@ -297,5 +301,98 @@ spec:
 	}
 	if apps := snapshot.Resources.APIServices[1]; apps.Backend() || apps.Automanaged != "onstart" || apps.Group != "apps" {
 		t.Fatalf("apps APIService decoded wrong: %+v", apps)
+	}
+}
+
+// A cert-manager Certificate, an APIService CA bundle and a named trust-bundle
+// ConfigMap feed the pqc module in a manifest scan. No certificate bytes are
+// kept: only the summary.
+func TestLoadSnapshotCryptographyKinds(t *testing.T) {
+	t.Parallel()
+
+	caPEM := cryptotest.CertPEM(t, cryptotest.P256, "aggregator", true)
+	indented := "    " + strings.ReplaceAll(strings.TrimSpace(string(caPEM)), "\n", "\n    ")
+	doc := `apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: web
+  namespace: team-a
+spec:
+  secretName: web-tls
+  issuerRef:
+    name: internal-ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: internal-ca
+spec:
+  selfSigned: {}
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata:
+  name: v1beta1.metrics.k8s.io
+spec:
+  caBundle: ` + base64.StdEncoding.EncodeToString(caPEM) + `
+  service:
+    namespace: kube-system
+    name: metrics-server
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kube-root-ca.crt
+  namespace: team-a
+data:
+  ca.crt: |
+` + indented + `
+`
+	path := filepath.Join(t.TempDir(), "crypto.yaml")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+
+	snapshot, err := LoadSnapshot(path, "")
+	if err != nil {
+		t.Fatalf("LoadSnapshot() error = %v", err)
+	}
+
+	if len(snapshot.Resources.CertManagerCertificates) != 1 {
+		t.Fatalf("expected 1 cert-manager Certificate, got %d", len(snapshot.Resources.CertManagerCertificates))
+	}
+	cert := snapshot.Resources.CertManagerCertificates[0]
+	if cert.Name != "web" || cert.IssuerKind != "ClusterIssuer" || cert.KeyAlgorithm != "ECDSA" || cert.KeySize != 256 {
+		t.Errorf("cert-manager Certificate = %+v", cert)
+	}
+
+	// The same CA is in the APIService and the ConfigMap: one summary, two sources.
+	if len(snapshot.Crypto.Certificates) != 1 {
+		t.Fatalf("expected 1 certificate summary, got %d: %+v", len(snapshot.Crypto.Certificates), snapshot.Crypto.Certificates)
+	}
+	summary := snapshot.Crypto.Certificates[0]
+	if summary.Key.Label() != "ECDSA P-256" || len(summary.Sources) != 2 {
+		t.Errorf("certificate summary = %+v", summary)
+	}
+}
+
+func TestLoadSnapshotRejectsOtherCertificateKinds(t *testing.T) {
+	t.Parallel()
+
+	doc := `apiVersion: networking.internal.knative.dev/v1alpha1
+kind: Certificate
+metadata:
+  name: route
+`
+	path := filepath.Join(t.TempDir(), "other.yaml")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	if _, err := LoadSnapshot(path, ""); err == nil || !strings.Contains(err.Error(), "unsupported manifest kind") {
+		t.Fatalf("expected an unsupported-kind error, got %v", err)
 	}
 }

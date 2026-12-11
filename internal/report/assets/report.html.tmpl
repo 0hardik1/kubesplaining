@@ -510,6 +510,24 @@
     .cf-title { flex: 1; min-width: 0; font-weight: 500; }
     .cf-findings { list-style: none; margin: 0; padding: 4px 16px 12px 46px; }
     .cf-findings li { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; font-size: 13.5px; color: var(--text-2); }
+
+    /* --- Cryptography ------------------------------------------------------ */
+    .pq-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .pq-class { display: inline-flex; align-items: center; flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; line-height: 1.5; white-space: nowrap; color: var(--info); background: var(--info-soft); }
+    .pq-class.pq-post-quantum { color: var(--low); background: var(--low-soft); }
+    .pq-class.pq-interim-classical { color: var(--med); background: var(--med-soft); }
+    .pq-class.pq-quantum-vulnerable { color: var(--high); background: var(--high-soft); }
+    .pq-class.pq-below-profile { color: var(--accent); background: var(--accent-soft); }
+    .pq-detail { color: var(--text-3); font-size: 12.5px; margin-top: 3px; }
+    /* Fixed columns, so every table on the tab lines up with the others. */
+    .pq-table { table-layout: fixed; min-width: 880px; }
+    .pq-table th:nth-child(1) { width: 32%; }
+    .pq-table th:nth-child(2) { width: 18%; }
+    .pq-table th:nth-child(4) { width: 10%; }
+    .pq-table td:nth-child(1) { overflow-wrap: anywhere; }
+    .pq-table td:nth-child(2), .pq-table td:nth-child(4) { white-space: nowrap; }
+    .pq-note { font-size: 13.5px; margin: 6px 0 2px; }
+    .pq-group > summary .rule-chip { margin-left: auto; }
     .cf-findings .rule-chip { flex: none; }
     .cf-findings li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 
@@ -586,6 +604,9 @@
       <button type="button" class="tab" role="tab" id="tabbtn-leastprivilege" aria-controls="tab-leastprivilege" aria-selected="false" data-tab="leastprivilege">Least privilege <span class="n">{{ .LeastPrivilege.Total }}</span></button>
       {{ if and (not .LeastPrivilegeOnly) (gt (len .Compliance.Frameworks) 0) }}
       <button type="button" class="tab" role="tab" id="tabbtn-compliance" aria-controls="tab-compliance" aria-selected="false" data-tab="compliance">Compliance <span class="n">{{ .Compliance.Total }}</span></button>
+      {{ end }}
+      {{ if and (not .LeastPrivilegeOnly) .Crypto.Show }}
+      <button type="button" class="tab" role="tab" id="tabbtn-crypto" aria-controls="tab-crypto" aria-selected="false" data-tab="crypto">Cryptography <span class="n">{{ .Crypto.NeedsAction }}</span></button>
       {{ end }}
     </nav>
   </header>
@@ -817,10 +838,15 @@
         </details>
       </div>
     </section>
+    {{ end }}
 
-    {{ if gt (len .PrivescPaths.Groups) 0 }}
+    {{/* Each panel below is a template of its own, so the `panel` function can
+         write it gzip-compressed. See internal/report/pack.go. */}}
+    {{ if and (not .LeastPrivilegeOnly) (gt (len .PrivescPaths.Groups) 0) }}
     <!-- ======================= Attack paths ======================= -->
-    <section class="panel" data-tab="paths" id="tab-paths" role="tabpanel" aria-labelledby="tabbtn-paths">
+    <section class="panel" data-tab="paths" id="tab-paths" role="tabpanel" aria-labelledby="tabbtn-paths">{{ panel "paths" . }}</section>
+    {{ end }}
+    {{ define "panel-paths" }}
       <div class="panel-hd">
         <h1>Attack paths</h1>
         <p class="lede">An attack path is a chain of permissions. An attacker who controls the identity on the left can follow it, one hop at a time, to the target on the right. Select a target to see every identity that can reach it.</p>
@@ -878,12 +904,13 @@
         </div>
       </div>
       {{ end }}
-    </section>
     {{ end }}
 
-    {{ if .Modules }}
+    {{ if and (not .LeastPrivilegeOnly) .Modules }}
     <!-- ======================= Findings ======================= -->
-    <section class="panel" data-tab="findings" id="tab-findings" role="tabpanel" aria-labelledby="tabbtn-findings">
+    <section class="panel" data-tab="findings" id="tab-findings" role="tabpanel" aria-labelledby="tabbtn-findings">{{ panel "findings" . }}</section>
+    {{ end }}
+    {{ define "panel-findings" }}
       <div class="findings-layout">
         <aside class="f-side" aria-label="Filter findings">
           <div class="f-search">
@@ -1025,12 +1052,11 @@
           <p class="f-empty" id="f-empty" hidden>No findings match these filters.</p>
         </div>
       </div>
-    </section>
-    {{ end }}
     {{ end }}
 
     <!-- ======================= Least privilege ======================= -->
-    <section class="panel" data-tab="leastprivilege" id="tab-leastprivilege" role="tabpanel" aria-labelledby="tabbtn-leastprivilege">
+    <section class="panel" data-tab="leastprivilege" id="tab-leastprivilege" role="tabpanel" aria-labelledby="tabbtn-leastprivilege">{{ panel "leastprivilege" . }}</section>
+    {{ define "panel-leastprivilege" }}
       <div class="panel-hd">
         <h1>Least privilege</h1>
         <p class="lede">RBAC grants that look broader than the workload needs. Each item is a recommendation, not an exploit. Before you remove a permission, make sure the audit window covers a full cycle of the workload.</p>
@@ -1171,14 +1197,16 @@
       </div>
       {{ end }}
       {{ end }}
-    </section>
+    {{ end }}
 
     {{ if and (not .LeastPrivilegeOnly) (gt (len .Compliance.Frameworks) 0) }}
     <!-- ======================= Compliance ======================= -->
-    <section class="panel" data-tab="compliance" id="tab-compliance" role="tabpanel" aria-labelledby="tabbtn-compliance">
+    <section class="panel" data-tab="compliance" id="tab-compliance" role="tabpanel" aria-labelledby="tabbtn-compliance">{{ panel "compliance" . }}</section>
+    {{ end }}
+    {{ define "panel-compliance" }}
       <div class="panel-hd">
         <h1>Compliance</h1>
-        <p class="lede">Findings mapped to the <strong>CIS Kubernetes Benchmark v1.9</strong> and the <strong>NSA/CISA Kubernetes Hardening Guide v1.2</strong>. One finding can map to several controls. Click a control to see its findings.</p>
+        <p class="lede">Findings mapped to the <strong>CIS Kubernetes Benchmark v1.9</strong>, the <strong>NSA/CISA Kubernetes Hardening Guide v1.2</strong>, and the <strong>NIST post-quantum cryptography standards</strong>. One finding can map to several controls. Click a control to see its findings.</p>
         {{ if gt .Compliance.UnmappedCount 0 }}<p class="dim" style="font-size:13px">{{ .Compliance.UnmappedCount }} {{ pluralize .Compliance.UnmappedCount "finding is" "findings are" }} not mapped to any control. They still show on the other tabs.</p>{{ end }}
       </div>
       {{ range .Compliance.Frameworks }}
@@ -1206,7 +1234,44 @@
         {{ end }}
       </section>
       {{ end }}
-    </section>
+    {{ end }}
+
+    {{ if and (not .LeastPrivilegeOnly) .Crypto.Show }}
+    <!-- ======================= Cryptography ======================= -->
+    <section class="panel" data-tab="crypto" id="tab-crypto" role="tabpanel" aria-labelledby="tabbtn-crypto">{{ panel "crypto" . }}</section>
+    {{ end }}
+    {{ define "panel-crypto" }}
+      <div class="panel-hd">
+        <h1>Cryptography</h1>
+        <p class="lede">Every public-key algorithm that this scan saw, and whether a quantum computer can break it. The Findings tab lists only what needs action. This tab lists everything, so you can see what is done and what is left. Policy profile: <strong>{{ .Crypto.ProfileLabel }}</strong> (<code>--pqc-profile {{ .Crypto.ProfileFlag }}</code>).</p>
+        <div class="pq-strip">{{ range .Crypto.Counts }}<span class="pq-class pq-{{ .Class }}">{{ .Count }} {{ .Label }}</span>{{ end }}</div>
+      </div>
+      <div class="banner"><strong>How to read the status.</strong> <em>Post-quantum</em>: a NIST post-quantum standard that the profile accepts. <em>Interim classical</em>: RSA 3072 or more, or P-384: a quantum computer breaks it, but it is the accepted choice until a post-quantum option exists. <em>Quantum-vulnerable</em>: RSA below 3072, P-256 or EdDSA: find and replace. <em>Below profile</em>: post-quantum, but not at the level the profile needs. A key exchange is urgent, because recorded traffic can be decrypted later. A signature key is a planning item: it must be forged while it is still trusted.</div>
+      {{ range .Crypto.Groups }}
+      <details class="card lp-table-wrap pq-group" open>
+        <summary><svg class="chev"><use href="#i-chev"/></svg><h3>{{ .Title }}</h3><span class="dim">{{ len .Rows }}</span>{{ if and .Rows .RuleID }}<a class="rule-chip" href="#finding-{{ .RuleID }}">{{ .RuleID }}</a>{{ end }}</summary>
+        <p class="lp-table-sub">{{ .Lede }}</p>
+        {{ if .Rows }}
+        <div class="table-scroll">
+          <table class="lp-table pq-table">
+            <thead><tr><th>Where</th><th>Algorithm</th><th>Status</th><th>Expires</th></tr></thead>
+            <tbody>
+              {{ range .Rows }}
+              <tr>
+                <td><div>{{ .Where }}</div>{{ if .Detail }}<div class="pq-detail">{{ .Detail }}</div>{{ end }}</td>
+                <td><code>{{ .Algorithm }}</code></td>
+                <td><span class="pq-class pq-{{ .Class }}">{{ .ClassLabel }}</span>{{ if .Reason }}<div class="pq-detail">{{ inlineHTML .Reason }}</div>{{ end }}</td>
+                <td>{{ if .Expires }}{{ .Expires }}{{ else }}<span class="lp-na">-</span>{{ end }}</td>
+              </tr>
+              {{ end }}
+            </tbody>
+          </table>
+        </div>
+        {{ else }}
+        <p class="dim pq-note">{{ .Note }}</p>
+        {{ end }}
+      </details>
+      {{ end }}
     {{ end }}
 
     <p class="footer">Kubesplaining{{ if .Snapshot.Metadata.KubesplainingVersion }} {{ .Snapshot.Metadata.KubesplainingVersion }}{{ end }} · {{ .Summary.Total }} {{ pluralize .Summary.Total "finding" "findings" }} · {{ len .Modules }} {{ pluralize (len .Modules) "module" "modules" }}</p>

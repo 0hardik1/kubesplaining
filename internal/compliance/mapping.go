@@ -1,6 +1,7 @@
 // Package compliance maps Kubesplaining rule IDs to controls in the external compliance
-// and hardening frameworks enterprise auditors expect to see (CIS Kubernetes Benchmark v1.9
-// and NSA/CISA Kubernetes Hardening Guide v1.2). The table is decorated onto findings after
+// and hardening frameworks enterprise auditors expect to see (CIS Kubernetes Benchmark v1.9,
+// NSA/CISA Kubernetes Hardening Guide v1.2, and the NIST post-quantum cryptography
+// standards). The table is decorated onto findings after
 // analysis so JSON/CSV/SARIF/HTML consumers can filter or group by framework without each
 // analyzer re-deriving the mapping.
 //
@@ -21,6 +22,12 @@ import (
 const (
 	FrameworkCIS19 = "CIS-1.9"      // CIS Kubernetes Benchmark v1.9
 	FrameworkNSA   = "NSA-CISA-1.2" // NSA/CISA Kubernetes Hardening Guide v1.2
+	// FrameworkNISTPQC is the NIST post-quantum cryptography standards. It is a
+	// set of algorithm standards, not a benchmark with numbered controls, so the
+	// "control" of a finding is the standard that replaces the algorithm it
+	// found: FIPS 203 (ML-KEM) for key establishment, FIPS 204 (ML-DSA) for
+	// signatures.
+	FrameworkNISTPQC = "NIST-PQC"
 )
 
 // FrameworkInfo carries display-only metadata for a framework slug; used by the HTML
@@ -48,11 +55,17 @@ func Frameworks() []FrameworkInfo {
 			ShortName: "NSA / CISA",
 			URL:       "https://media.defense.gov/2022/Aug/29/2003066362/-1/-1/0/CTR_KUBERNETES_HARDENING_GUIDANCE_1.2_20220829.PDF",
 		},
+		{
+			Slug:      FrameworkNISTPQC,
+			Name:      "NIST Post-Quantum Cryptography Standards (FIPS 203, FIPS 204)",
+			ShortName: "NIST PQC",
+			URL:       "https://csrc.nist.gov/projects/post-quantum-cryptography",
+		},
 	}
 }
 
 // ResolveFramework returns the canonical slug for a user-supplied framework filter value,
-// accepting case-insensitive matches against either the slug or a short alias ("cis", "nsa").
+// accepting case-insensitive matches against either the slug or a short alias ("cis", "nsa", "pqc").
 // Returns "" when the input does not name any registered framework.
 func ResolveFramework(value string) string {
 	trimmed := strings.TrimSpace(strings.ToLower(value))
@@ -63,6 +76,8 @@ func ResolveFramework(value string) string {
 		return FrameworkCIS19
 	case "nsa", "nsa-cisa", "nsa-cisa-1.2", "nsa/cisa", "hardening-guide":
 		return FrameworkNSA
+	case "pqc", "nist-pqc", "post-quantum":
+		return FrameworkNISTPQC
 	}
 	for _, f := range Frameworks() {
 		if strings.EqualFold(value, f.Slug) {
@@ -89,6 +104,26 @@ func nsa(section, title string) models.FrameworkRef {
 		Control:   section,
 		Title:     title,
 		URL:       "https://media.defense.gov/2022/Aug/29/2003066362/-1/-1/0/CTR_KUBERNETES_HARDENING_GUIDANCE_1.2_20220829.PDF",
+	}
+}
+
+// pqcKeyEstablishment and pqcSignatures are the two NIST post-quantum controls.
+// A pqc finding maps to the standard that replaces the algorithm it found.
+func pqcKeyEstablishment() models.FrameworkRef {
+	return models.FrameworkRef{
+		Framework: FrameworkNISTPQC,
+		Control:   "FIPS 203",
+		Title:     "Key establishment with ML-KEM",
+		URL:       "https://csrc.nist.gov/pubs/fips/203/final",
+	}
+}
+
+func pqcSignatures() models.FrameworkRef {
+	return models.FrameworkRef{
+		Framework: FrameworkNISTPQC,
+		Control:   "FIPS 204",
+		Title:     "Digital signatures with ML-DSA",
+		URL:       "https://csrc.nist.gov/pubs/fips/204/final",
 	}
 }
 
@@ -429,6 +464,21 @@ var ruleControls = map[string][]models.FrameworkRef{
 		cis("5.1.1", "Ensure that the cluster-admin role is only used where required"),
 		nsa("Authentication", "Identity and access management"),
 	},
+
+	// --- Post-quantum readiness ----------------------------------------------------
+	//
+	// The key-exchange rule maps to FIPS 203. Every other pqc rule is about a
+	// signature key (a certificate, a token signing key, a requested key type),
+	// so it maps to FIPS 204.
+
+	"KUBE-PQC-KEX-001":       {pqcKeyEstablishment()},
+	"KUBE-PQC-CERT-001":      {pqcSignatures()},
+	"KUBE-PQC-TRUST-001":     {pqcSignatures()},
+	"KUBE-PQC-TOKEN-001":     {pqcSignatures()},
+	"KUBE-PQC-PODCERT-001":   {pqcSignatures()},
+	"KUBE-PQC-CERTMGR-001":   {pqcSignatures()},
+	"KUBE-PQC-CSR-001":       {pqcSignatures()},
+	"KUBE-PQC-TLSSECRET-001": {pqcSignatures()},
 }
 
 // ControlsFor returns the registered framework controls for a rule ID, or nil when no entry

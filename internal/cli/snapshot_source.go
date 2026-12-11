@@ -23,6 +23,9 @@ type snapshotSource struct {
 	parallelism          int
 	cloudProvider        string
 	eksAccessEntriesFile string
+	// inspectTLSSecrets opts in to reading the public certificate of TLS
+	// Secrets during live collection (--pqc-inspect-tls-secrets).
+	inspectTLSSecrets bool
 
 	// The overlay: manifests to apply on top of the snapshot in memory, and
 	// objects to delete from it. See package overlay.
@@ -94,7 +97,7 @@ func overlayNotes(result overlay.Result) []string {
 // from the live cluster. It then applies --eks-access-entries and
 // --cloud-provider.
 func (s snapshotSource) loadBase(cmd *cobra.Command, build BuildInfo) (models.Snapshot, error) {
-	snapshot, err := loadOrCollectSnapshot(cmd, build, s.conn, s.inputFile, s.namespaces, s.excludeNamespaces, s.includeManagedFields, s.parallelism)
+	snapshot, err := loadOrCollectSnapshot(cmd, build, s.conn, s.inputFile, s.namespaces, s.excludeNamespaces, s.includeManagedFields, s.parallelism, s.inspectTLSSecrets)
 	if err != nil {
 		return models.Snapshot{}, err
 	}

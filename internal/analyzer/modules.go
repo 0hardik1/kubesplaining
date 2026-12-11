@@ -25,6 +25,7 @@ import (
 	"github.com/0hardik1/kubesplaining/internal/analyzer/leastprivilege"
 	"github.com/0hardik1/kubesplaining/internal/analyzer/network"
 	"github.com/0hardik1/kubesplaining/internal/analyzer/podsec"
+	"github.com/0hardik1/kubesplaining/internal/analyzer/pqc"
 	"github.com/0hardik1/kubesplaining/internal/analyzer/privesc"
 	"github.com/0hardik1/kubesplaining/internal/analyzer/rbac"
 	"github.com/0hardik1/kubesplaining/internal/analyzer/secrets"
@@ -68,4 +69,13 @@ var DefaultModules = []func(cfg Config) Module{
 	// Silent when CloudProvider is empty or "none", so the module ships clean
 	// for self-managed clusters.
 	func(_ Config) Module { return cloud.New() },
+	// pqc reports public-key cryptography that a quantum computer can break:
+	// the observed key exchange of the API endpoint, and the keys behind
+	// certificates, ServiceAccount tokens and pod identity. Silent on a
+	// snapshot that shows no cryptography (most manifest scans). An unknown
+	// profile name falls back to the default; the CLI rejects it earlier.
+	func(cfg Config) Module {
+		profile, _ := pqc.ParseProfile(cfg.PQCProfile)
+		return pqc.New(pqc.Options{Profile: profile, Enforce: cfg.PQCEnforce})
+	},
 }
