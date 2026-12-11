@@ -1,0 +1,29 @@
+# Resources for the Kyverno policy require-networkpolicy-per-namespace. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a
+  annotations:
+    kubesplaining.test/expect: pass
+  labels:
+    kubernetes.io/metadata.name: team-a
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-b
+  annotations:
+    kubesplaining.test/expect: fail
+  labels:
+    kubernetes.io/metadata.name: team-b
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+  annotations:
+    kubesplaining.test/expect: skip
+  labels:
+    kubernetes.io/metadata.name: kube-system

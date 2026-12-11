@@ -277,7 +277,7 @@ func contentSecretsCrossNS001(subject models.SubjectRef, sourceNamespace, target
 			fmt.Sprintf("Replace the grant. Prefer (in order): (a) move the workload into `%s` so the grant becomes intra-namespace, (b) replace the ClusterRoleBinding with a RoleBinding in `%s` that points to a Role, (c) restrict the Role to `resourceNames: [foo, bar]` for the specific Secrets needed.", target, target),
 			"For multi-tenant operators (External Secrets Operator, Vault sync, cert-manager), use the operator's per-namespace SecretStore / ClusterSecretStore selector mechanism instead of granting cluster-wide RBAC. The operator's docs document the right scoping.",
 			fmt.Sprintf("Audit the binding. `kubectl get rolebindings,clusterrolebindings -A -o json | jq '.items[] | select(.subjects[]?.name == \"%s\" and .subjects[]?.namespace == \"%s\")'` shows everything that grants this SA cross-namespace read.", subject.Name, subject.Namespace),
-			"Wire enforcement: a Kyverno or Gatekeeper ClusterPolicy that warns/blocks any RoleBinding that points a non-system ClusterRole at a workload SA, or any ClusterRole that grants `secrets:get` without a `resourceNames` constraint.",
+			"Wire enforcement: a Kyverno or Gatekeeper policy that warns/blocks any RoleBinding that points a non-system ClusterRole at a workload SA, or any ClusterRole that grants `secrets:get` without a `resourceNames` constraint.",
 		},
 		LearnMore: []models.Reference{
 			refK8sRBAC,
@@ -364,7 +364,7 @@ func contentConfigMapCreds001(configMap models.ConfigMapSnapshot, matchedKey str
 			fmt.Sprintf("If it's a real credential, rotate at the source first (cloud IAM, OIDC IDP, registry, database). Treat the original value as fully exposed: anyone with `view` on `%s` could have read it.", configMap.Namespace),
 			fmt.Sprintf("Create a Secret with the new value: `kubectl create secret generic %s-credentials -n %s --from-literal=%s=$NEW`. Update consumers to read from the Secret via `envFrom` or volume mount instead of `valueFrom: configMapKeyRef`.", configMap.Name, configMap.Namespace, matchedKey),
 			fmt.Sprintf("Remove the key from the ConfigMap: `kubectl patch cm %s -n %s --type=json -p='[{\"op\":\"remove\",\"path\":\"/data/%s\"}]'`. Verify consumers still work (`kubectl rollout status`).", configMap.Name, configMap.Namespace, matchedKey),
-			"Wire prevention: a Kyverno ClusterPolicy that warns on `ConfigMap.data` keys matching `password|secret|token|api_?key|aws_secret_access_key|dsn|connection_string`. Pair with External Secrets Operator so the path of least resistance is to use a real secret store.",
+			"Wire prevention: a Kyverno policy that warns on `ConfigMap.data` keys matching `password|secret|token|api_?key|aws_secret_access_key|dsn|connection_string`. Pair with External Secrets Operator so the path of least resistance is to use a real secret store.",
 		},
 		LearnMore: []models.Reference{
 			refK8sConfigMap,

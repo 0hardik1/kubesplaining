@@ -1,0 +1,140 @@
+# Resources for the Kyverno policy restrict-certificate-key-algorithm. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: rsa-2048
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  secretName: rsa-2048
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: rsa-4096
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  secretName: rsa-4096
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: RSA
+    size: 4096
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ecdsa-256
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  secretName: ecdsa-256
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ecdsa-384
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  secretName: ecdsa-384
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ecdsa-no-size
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  secretName: ecdsa-no-size
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: ECDSA
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ed25519
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  secretName: ed25519
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: Ed25519
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mldsa-65
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  secretName: mldsa-65
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer
+  privateKey:
+    algorithm: MLDSA65
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: no-private-key
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  secretName: no-private-key
+  dnsNames:
+  - app.example.com
+  issuerRef:
+    name: ca
+    kind: ClusterIssuer

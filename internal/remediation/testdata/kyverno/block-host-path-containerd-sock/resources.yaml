@@ -1,0 +1,293 @@
+# Resources for the Kyverno policy block-host-path-containerd-sock. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-no-volumes
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-safe-0
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+  volumes:
+  - name: v0
+    hostPath:
+      path: /run/containerd
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-safe-1
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+  volumes:
+  - name: v0
+    hostPath:
+      path: /var/run/containerd/containerd.sock2
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-spelling-0
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+  volumes:
+  - name: v0
+    hostPath:
+      path: /var/run/containerd/containerd.sock
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-spelling-1
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+  volumes:
+  - name: v0
+    hostPath:
+      path: /run/containerd//containerd.sock/.
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-mixed
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+  volumes:
+  - name: v0
+    hostPath:
+      path: /run/containerd
+  - name: v1
+    hostPath:
+      path: /run/containerd//containerd.sock/.
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-in-kube-system
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: kube-system
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+  volumes:
+  - name: v0
+    hostPath:
+      path: /var/run/containerd/containerd.sock
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+      volumes:
+      - name: v0
+        hostPath:
+          path: /var/run/containerd/containerd.sock
+metadata:
+  name: bad-deployment
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: DaemonSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+      volumes:
+      - name: v0
+        hostPath:
+          path: /var/run/containerd/containerd.sock
+metadata:
+  name: bad-daemonset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: StatefulSet
+spec:
+  serviceName: bad
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+      volumes:
+      - name: v0
+        hostPath:
+          path: /var/run/containerd/containerd.sock
+metadata:
+  name: bad-statefulset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+      volumes:
+      - name: v0
+        hostPath:
+          path: /var/run/containerd/containerd.sock
+metadata:
+  name: bad-replicaset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: Job
+spec:
+  template:
+    metadata:
+      labels:
+        app: bad
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+      volumes:
+      - name: v0
+        hostPath:
+          path: /var/run/containerd/containerd.sock
+      restartPolicy: Never
+metadata:
+  name: bad-job
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: bad
+        spec:
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+          volumes:
+          - name: v0
+            hostPath:
+              path: /var/run/containerd/containerd.sock
+          restartPolicy: Never
+metadata:
+  name: bad-cronjob
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: good
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: good-deployment
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: good
+        spec:
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+          restartPolicy: Never
+metadata:
+  name: good-cronjob
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default

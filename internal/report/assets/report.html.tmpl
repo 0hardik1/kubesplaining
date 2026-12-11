@@ -1002,7 +1002,7 @@
                             {{ if .Body }}<pre><code>{{ json .Body }}</code></pre>{{ end }}
                           </details>
                           {{ end }}
-                          {{ if $f.RemediationHint.KyvernoPolicy }}<details class="rem-kyverno"><summary>Kyverno ClusterPolicy (block at admission)</summary><pre><code>{{ $f.RemediationHint.KyvernoPolicy }}</code></pre></details>{{ end }}
+                          {{ if $f.RemediationHint.KyvernoPolicy }}<details class="rem-kyverno"><summary>Kyverno ValidatingPolicy (block at admission)</summary><pre><code>{{ $f.RemediationHint.KyvernoPolicy }}</code></pre></details>{{ end }}
                           {{ if $f.RemediationHint.GatekeeperPolicy }}<details class="rem-gatekeeper"><summary>Gatekeeper ConstraintTemplate (block at admission)</summary><pre><code>{{ $f.RemediationHint.GatekeeperPolicy }}</code></pre></details>{{ end }}
                           {{ if $f.RemediationHint.RBACDiff }}<details class="rem-rbac-diff"><summary>Smallest RBAC change that breaks the chain</summary><pre><code>{{ $f.RemediationHint.RBACDiff }}</code></pre></details>{{ end }}
                         </div>

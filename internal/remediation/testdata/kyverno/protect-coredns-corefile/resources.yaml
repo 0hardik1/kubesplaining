@@ -1,0 +1,32 @@
+# Resources for the Kyverno policy protect-coredns-corefile. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: kube-system
+data:
+  Corefile: ".:53 {\n    forward . 8.8.8.8\n}\n"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: other
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: kube-system
+data:
+  Corefile: ".:53 {\n    forward . 8.8.8.8\n}\n"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: default
+data:
+  Corefile: ".:53 {\n    forward . 8.8.8.8\n}\n"

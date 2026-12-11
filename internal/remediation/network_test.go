@@ -89,7 +89,7 @@ func TestForNetworkCoverage001(t *testing.T) {
 		t.Fatal("KyvernoPolicy should be populated for COVERAGE-001")
 	}
 	if !strings.Contains(hint.KyvernoPolicy, "require-networkpolicy-per-namespace") {
-		t.Errorf("KyvernoPolicy missing expected ClusterPolicy name\npolicy:\n%s", hint.KyvernoPolicy)
+		t.Errorf("KyvernoPolicy missing expected policy name\npolicy:\n%s", hint.KyvernoPolicy)
 	}
 }
 
@@ -255,7 +255,7 @@ func TestForNetworkWeakness002(t *testing.T) {
 		t.Fatal("KyvernoPolicy should be populated for WEAKNESS-002")
 	}
 	if !strings.Contains(hint.KyvernoPolicy, "require-egress-except") {
-		t.Errorf("KyvernoPolicy missing expected ClusterPolicy name\npolicy:\n%s", hint.KyvernoPolicy)
+		t.Errorf("KyvernoPolicy missing expected policy name\npolicy:\n%s", hint.KyvernoPolicy)
 	}
 }
 
@@ -301,7 +301,7 @@ func TestForNetworkIMDS001ExplicitAllow(t *testing.T) {
 		t.Fatal("KyvernoPolicy should be populated for IMDS-001")
 	}
 	if !strings.Contains(hint.KyvernoPolicy, "block-imds-egress") {
-		t.Errorf("KyvernoPolicy missing expected ClusterPolicy name\npolicy:\n%s", hint.KyvernoPolicy)
+		t.Errorf("KyvernoPolicy missing expected policy name\npolicy:\n%s", hint.KyvernoPolicy)
 	}
 }
 

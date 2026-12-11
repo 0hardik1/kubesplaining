@@ -1,0 +1,9 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: UserInfo
+metadata:
+  name: userinfo
+userInfo:
+  username: alice
+  groups:
+  - developers
+  - system:authenticated

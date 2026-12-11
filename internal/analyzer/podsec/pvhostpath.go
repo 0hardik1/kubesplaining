@@ -174,7 +174,7 @@ func contentPVHostPath001(kind, namespace, name, volumeName, claimName, pvName, 
 		Remediation: fmt.Sprintf("Remove the hostPath from PV `%s`, restrict who can create hostPath PVs, and stop the Pod from claiming this PV.", pvName),
 		RemediationSteps: []string{
 			fmt.Sprintf("Replace `spec.hostPath` on PersistentVolume `%s` with a CSI driver, an `nfs`/`iscsi` source, or a strictly-scoped `local` volume on a labeled node. The hostPath PV pattern is brittle for any workload, not just from a security angle.", pvName),
-			"Restrict who can create cluster-scoped PersistentVolumes (PVs are non-namespaced) and who can create hostPath-typed PVs specifically. A Kyverno/Gatekeeper ClusterPolicy can deny `spec.hostPath` PVs outright, or whitelist only paths under `/var/lib/your-app/`.",
+			"Restrict who can create cluster-scoped PersistentVolumes (PVs are non-namespaced) and who can create hostPath-typed PVs specifically. A Kyverno or Gatekeeper policy can deny `spec.hostPath` PVs outright, or whitelist only paths under `/var/lib/your-app/`.",
 			fmt.Sprintf("Delete or unbind the PVC `%s/%s` so the workload stops consuming the sensitive PV. If the workload genuinely needs node-local state, use a `local` volume with `nodeAffinity` and a strict `path` allowlist instead.", namespace, claimName),
 			fmt.Sprintf("Validate: `kubectl get pv %s -o jsonpath='{.spec.hostPath.path}'` returns empty.", pvName),
 		},

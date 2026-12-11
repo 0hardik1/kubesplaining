@@ -1,0 +1,215 @@
+# Resources for the Kyverno policy disallow-host-ipc. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-unset
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-false
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  hostIPC: false
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-true
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  hostIPC: true
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-in-kube-system
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: kube-system
+spec:
+  hostIPC: true
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      hostIPC: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-deployment
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: DaemonSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      hostIPC: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-daemonset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: StatefulSet
+spec:
+  serviceName: bad
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      hostIPC: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-statefulset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      hostIPC: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-replicaset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: Job
+spec:
+  template:
+    metadata:
+      labels:
+        app: bad
+    spec:
+      hostIPC: true
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+      restartPolicy: Never
+metadata:
+  name: bad-job
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: bad
+        spec:
+          hostIPC: true
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+          restartPolicy: Never
+metadata:
+  name: bad-cronjob
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: good
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: good-deployment
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: good
+        spec:
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+          restartPolicy: Never
+metadata:
+  name: good-cronjob
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default

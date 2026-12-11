@@ -163,17 +163,16 @@ func TestForPQC_PoliciesAreWellFormed(t *testing.T) {
 		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
 			t.Fatalf("%s: not YAML: %v", name, err)
 		}
-		if doc["apiVersion"] != "kyverno.io/v1" || doc["kind"] != "ClusterPolicy" {
+		if doc["apiVersion"] != "policies.kyverno.io/v1" || doc["kind"] != "ValidatingPolicy" {
 			t.Errorf("%s: apiVersion/kind = %v/%v", name, doc["apiVersion"], doc["kind"])
 		}
 		spec, _ := doc["spec"].(map[string]any)
-		rules, _ := spec["rules"].([]any)
-		if len(rules) != 1 {
-			t.Fatalf("%s: expected one rule, got %d", name, len(rules))
+		validations, _ := spec["validations"].([]any)
+		if len(validations) != 1 {
+			t.Fatalf("%s: expected one validation, got %d", name, len(validations))
 		}
-		rule, _ := rules[0].(map[string]any)
-		if rule["match"] == nil || rule["validate"] == nil {
-			t.Errorf("%s: the rule has no match or validate block", name)
+		if spec["matchConstraints"] == nil {
+			t.Errorf("%s: the policy has no matchConstraints", name)
 		}
 		if strings.Contains(text, "\u2014") || strings.Contains(text, "\t") {
 			t.Errorf("%s: contains an em dash or a tab", name)

@@ -1,0 +1,386 @@
+# Resources for the Kyverno policy enforce-restricted-baseline. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-restricted
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-container-level
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  initContainers:
+  - name: init
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: &id001
+        drop:
+        - ALL
+      runAsNonRoot: true
+      seccompProfile:
+        type: Localhost
+        localhostProfile: p.json
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities: *id001
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-defaults
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-host-pid
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+  hostPID: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-privileged
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      privileged: true
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-no-drop-all
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-root-container
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      runAsNonRoot: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-unconfined
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+      seccompProfile:
+        type: Unconfined
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-init-escalation
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+  initContainers:
+  - name: init
+    image: registry.example/app:1.0
+    securityContext:
+      capabilities:
+        drop:
+        - ALL
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-in-kube-system
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: kube-system
+spec:
+  containers:
+  - name: app
+    image: registry.example/app:1.0
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-deployment
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: DaemonSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-daemonset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: StatefulSet
+spec:
+  serviceName: bad
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-statefulset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+metadata:
+  name: bad-replicaset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: Job
+spec:
+  template:
+    metadata:
+      labels:
+        app: bad
+    spec:
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+      restartPolicy: Never
+metadata:
+  name: bad-job
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: bad
+        spec:
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+          restartPolicy: Never
+metadata:
+  name: bad-cronjob
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: good
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: registry.example/app:1.0
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+metadata:
+  name: good-deployment
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: good
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: app
+            image: registry.example/app:1.0
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                - ALL
+          restartPolicy: Never
+metadata:
+  name: good-cronjob
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default

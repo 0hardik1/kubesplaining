@@ -1,11 +1,12 @@
 package remediation
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/0hardik1/kubesplaining/internal/hostpath"
 	"github.com/0hardik1/kubesplaining/internal/models"
-	"gopkg.in/yaml.v3"
 )
 
 // coveredRules is the canonical list of rule IDs the Kyverno generator is expected to
@@ -42,7 +43,7 @@ func TestForKyvernoCoverage(t *testing.T) {
 	for _, ruleID := range coveredRules {
 		policy := ForKyverno(ruleID, models.Finding{RuleID: ruleID})
 		if policy == "" {
-			t.Errorf("ForKyverno(%q) returned empty string; expected a ClusterPolicy", ruleID)
+			t.Errorf("ForKyverno(%q) returned empty string; expected a ValidatingPolicy", ruleID)
 		}
 	}
 
@@ -73,10 +74,9 @@ func TestForKyvernoUnknownRule(t *testing.T) {
 	}
 }
 
-// TestKyvernoPoliciesParse asserts every generated policy is well-formed YAML and
-// parses into the minimal shape Kyverno expects (apiVersion / kind / metadata.name /
-// spec.rules[].validate). This is the closest we can get to a kubectl-dry-run
-// without bringing in the Kyverno schema as a Go dep.
+// TestKyvernoPoliciesParse asserts every policy in kyvernoPolicyByRuleID is a
+// well-formed ValidatingPolicy. TestAllKyvernoPoliciesAreValidatingPolicies
+// covers the policies the other generators emit too.
 func TestKyvernoPoliciesParse(t *testing.T) {
 	t.Parallel()
 
@@ -88,45 +88,7 @@ func TestKyvernoPoliciesParse(t *testing.T) {
 			if raw == "" {
 				t.Fatalf("no policy for %s", ruleID)
 			}
-
-			var policy kyvernoClusterPolicy
-			if err := yaml.Unmarshal([]byte(raw), &policy); err != nil {
-				t.Fatalf("yaml.Unmarshal failed for %s: %v\n---\n%s", ruleID, err, raw)
-			}
-
-			if policy.APIVersion != "kyverno.io/v1" {
-				t.Errorf("%s: apiVersion = %q, want kyverno.io/v1", ruleID, policy.APIVersion)
-			}
-			if policy.Kind != "ClusterPolicy" {
-				t.Errorf("%s: kind = %q, want ClusterPolicy", ruleID, policy.Kind)
-			}
-			if policy.Metadata.Name == "" {
-				t.Errorf("%s: metadata.name is empty", ruleID)
-			}
-			if policy.Spec.ValidationFailureAction != "enforce" {
-				t.Errorf("%s: spec.validationFailureAction = %q, want enforce", ruleID, policy.Spec.ValidationFailureAction)
-			}
-			if len(policy.Spec.Rules) == 0 {
-				t.Fatalf("%s: spec.rules is empty", ruleID)
-			}
-			for i, rule := range policy.Spec.Rules {
-				if rule.Name == "" {
-					t.Errorf("%s: spec.rules[%d].name is empty", ruleID, i)
-				}
-				if rule.Validate == nil {
-					t.Errorf("%s: spec.rules[%d].validate is missing; the plan requires validate (not mutate)", ruleID, i)
-					continue
-				}
-				if rule.Validate.Message == "" {
-					t.Errorf("%s: spec.rules[%d].validate.message is empty", ruleID, i)
-				}
-				if rule.Validate.Pattern == nil && rule.Validate.AnyPattern == nil {
-					t.Errorf("%s: spec.rules[%d].validate has neither pattern nor anyPattern", ruleID, i)
-				}
-				if rule.Match.Any == nil {
-					t.Errorf("%s: spec.rules[%d].match.any is missing", ruleID, i)
-				}
-			}
+			checkValidatingPolicy(t, ruleID, raw)
 		})
 	}
 }
@@ -151,52 +113,68 @@ func TestKyvernoPolicyAnnotatesRuleID(t *testing.T) {
 func TestKyvernoExcludesSystemNamespaces(t *testing.T) {
 	t.Parallel()
 
-	// Pod-targeting rule IDs (everything except the RBAC policy which targets
-	// ClusterRoleBindings, not Pods).
-	podRuleIDs := []string{}
 	for _, ruleID := range coveredRules {
 		if ruleID == "KUBE-RBAC-OVERBROAD-001" {
+			continue // targets bindings, not Pods
+		}
+		policy := parseValidatingPolicy(t, ruleID, ForKyverno(ruleID, models.Finding{RuleID: ruleID}))
+		sel := policy.Spec.MatchConstraints.NamespaceSelector
+		if sel == nil || len(sel.MatchExpressions) != 1 {
+			t.Errorf("%s: want one namespaceSelector expression, got %+v", ruleID, sel)
 			continue
 		}
-		podRuleIDs = append(podRuleIDs, ruleID)
-	}
-
-	for _, ruleID := range podRuleIDs {
-		raw := ForKyverno(ruleID, models.Finding{RuleID: ruleID})
-		if !strings.Contains(raw, "kube-system") {
-			t.Errorf("policy for %s does not exclude kube-system; will break the control plane on apply", ruleID)
+		expr := sel.MatchExpressions[0]
+		want := []string{"kube-system", "kube-public", "kube-node-lease", "kyverno"}
+		if expr.Key != "kubernetes.io/metadata.name" || expr.Operator != "NotIn" || strings.Join(expr.Values, ",") != strings.Join(want, ",") {
+			t.Errorf("%s: namespaceSelector = %+v, want kubernetes.io/metadata.name NotIn %v", ruleID, expr, want)
 		}
 	}
 }
 
-// kyvernoClusterPolicy is the minimal Kyverno schema we need to assert the generated
-// YAML is shaped right. Kept here (not exported) because it's a test-only shape.
-type kyvernoClusterPolicy struct {
-	APIVersion string `yaml:"apiVersion"`
-	Kind       string `yaml:"kind"`
-	Metadata   struct {
-		Name        string            `yaml:"name"`
-		Annotations map[string]string `yaml:"annotations"`
-	} `yaml:"metadata"`
-	Spec struct {
-		ValidationFailureAction string             `yaml:"validationFailureAction"`
-		Background              bool               `yaml:"background"`
-		FailurePolicy           string             `yaml:"failurePolicy"`
-		Rules                   []kyvernoRuleShape `yaml:"rules"`
-	} `yaml:"spec"`
-}
+// TestKyvernoHostPathPoliciesMatchSpellings checks the four targeted hostPath
+// policies end to end on their text: each carries the spelling pattern for
+// its rule's path, the pattern catches odd spellings of that path, and it
+// leaves look-alike paths alone. Detection and policy are tied together in
+// podsec's TestKyvernoPolicyBlocksEveryFlaggedSpelling.
+func TestKyvernoHostPathPoliciesMatchSpellings(t *testing.T) {
+	t.Parallel()
 
-type kyvernoRuleShape struct {
-	Name  string `yaml:"name"`
-	Match struct {
-		Any []map[string]any `yaml:"any"`
-	} `yaml:"match"`
-	Exclude struct {
-		Any []map[string]any `yaml:"any"`
-	} `yaml:"exclude"`
-	Validate *struct {
-		Message    string `yaml:"message"`
-		Pattern    any    `yaml:"pattern"`
-		AnyPattern any    `yaml:"anyPattern"`
-	} `yaml:"validate"`
+	cases := []struct {
+		ruleID    string
+		canonical string
+		match     []string
+		noMatch   []string
+	}{
+		{"KUBE-ESCAPE-006", "/", []string{"/", "//", "/.", "/./"}, []string{"/data", "/.x"}},
+		{"KUBE-ESCAPE-005", "/run/docker.sock",
+			[]string{"/var/run/docker.sock", "/run/docker.sock", "/var/run//docker.sock", "/var/./run/docker.sock/"},
+			[]string{"/var/run/docker.sock.bak", "/srv/var/run/docker.sock", "/var/run"}},
+		{"KUBE-CONTAINERD-SOCKET-001", "/run/containerd/containerd.sock",
+			[]string{"/var/run/containerd/containerd.sock", "/run/containerd//containerd.sock/."},
+			[]string{"/run/containerd", "/var/run/containerd/containerd.sock2"}},
+		{"KUBE-ESCAPE-008", "/var/log",
+			[]string{"/var/log", "/var/log/", "//var/./log"},
+			[]string{"/var/log/pods", "/var/logs"}},
+	}
+	for _, tc := range cases {
+		raw := ForKyverno(tc.ruleID, models.Finding{RuleID: tc.ruleID})
+		pattern := hostpath.SpellingPattern(tc.canonical)
+		if !strings.Contains(raw, "v.hostPath.path.matches('"+pattern+"')") {
+			t.Errorf("%s: policy does not test v.hostPath.path against %s", tc.ruleID, pattern)
+		}
+		if strings.Contains(raw, "X(path)") {
+			t.Errorf("%s: policy still uses the X(path) negation anchor, which rejects every hostPath", tc.ruleID)
+		}
+		re := regexp.MustCompile(pattern)
+		for _, p := range tc.match {
+			if !re.MatchString(p) {
+				t.Errorf("%s: pattern does not match %q", tc.ruleID, p)
+			}
+		}
+		for _, p := range tc.noMatch {
+			if re.MatchString(p) {
+				t.Errorf("%s: pattern matches %q", tc.ruleID, p)
+			}
+		}
+	}
 }

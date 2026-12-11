@@ -1,0 +1,269 @@
+# Resources for the Kyverno policy disallow-latest-tag. The annotation
+# kubesplaining.test/expect gives the result each should get; see
+# TestKyvernoPoliciesWithKyvernoCLI.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-tag
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-digest
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: nginx@sha256:0123456789abcdef
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-latest-with-digest
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: nginx:latest@sha256:0123456789abcdef
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-registry-port-and-tag
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example:5000/team/app:2.1
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-latest
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: nginx:latest
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-untagged
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: nginx
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry-port-untagged
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  containers:
+  - name: app
+    image: registry.example:5000/team/app
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-init-latest
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+spec:
+  initContainers:
+  - name: init
+    image: busybox:latest
+  containers:
+  - name: app
+    image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-in-kube-system
+  annotations:
+    kubesplaining.test/expect: skip
+  namespace: kube-system
+spec:
+  containers:
+  - name: app
+    image: nginx:latest
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: nginx:latest
+metadata:
+  name: bad-deployment
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: DaemonSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: nginx:latest
+metadata:
+  name: bad-daemonset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: StatefulSet
+spec:
+  serviceName: bad
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: nginx:latest
+metadata:
+  name: bad-statefulset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+spec:
+  selector:
+    matchLabels: &id001
+      app: bad
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: nginx:latest
+metadata:
+  name: bad-replicaset
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: Job
+spec:
+  template:
+    metadata:
+      labels:
+        app: bad
+    spec:
+      containers:
+      - name: app
+        image: nginx:latest
+      restartPolicy: Never
+metadata:
+  name: bad-job
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: bad
+        spec:
+          containers:
+          - name: app
+            image: nginx:latest
+          restartPolicy: Never
+metadata:
+  name: bad-cronjob
+  annotations:
+    kubesplaining.test/expect: fail
+  namespace: default
+---
+apiVersion: apps/v1
+kind: Deployment
+spec:
+  selector:
+    matchLabels: &id001
+      app: good
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - name: app
+        image: nginx:1.27
+metadata:
+  name: good-deployment
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
+---
+apiVersion: batch/v1
+kind: CronJob
+spec:
+  schedule: 0 * * * *
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: good
+        spec:
+          containers:
+          - name: app
+            image: nginx:1.27
+          restartPolicy: Never
+metadata:
+  name: good-cronjob
+  annotations:
+    kubesplaining.test/expect: pass
+  namespace: default
