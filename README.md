@@ -160,12 +160,12 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
 
 ## What it checks
 
-112 stable rule IDs across 12 modules today, plus the privilege-escalation graph that chains them. Full per-rule severity, detection logic, and remediation: [docs/findings.md](docs/findings.md).
+113 stable rule IDs across 12 modules today, plus the privilege-escalation graph that chains them. Full per-rule severity, detection logic, and remediation: [docs/findings.md](docs/findings.md).
 
 | Module | Rules | Focus |
 | --- | --- | --- |
 | **rbac** | 33 | wildcard / impersonate / bind-escalate / secret-read / pod-create / nodes-proxy / token-create, the two-verb pairs the API server actually enforces (CSR create + approve, signer control, mutating-policy write + bind), and a version-gated CVE rule: write on both `statefulsets` and `controllerrevisions` steers kube-controller-manager into cross-namespace pod creation (CVE-2026-2270), reported only when the server version is unpatched |
-| **podsec** | 19 | privileged, host namespaces, hostPath, container sockets, runAsRoot, dangerous capabilities, seccomp / procMount, PSA namespace labels, mutable tags |
+| **podsec** | 20 | privileged, host namespaces, hostPath, container sockets, runAsRoot, dangerous capabilities, seccomp / procMount, writable cgroups (Kubernetes 1.38 `cgroupOptions`), PSA namespace labels, mutable tags |
 | **containersec** | 4 | missing limits, missing probes, lifecycle exec hooks, images not digest-pinned |
 | **network** | 7 | namespaces missing NetworkPolicy, broad-internet and IMDS egress, cross-namespace bridges, unselected workloads |
 | **admission** | 4 | failurePolicy: Ignore, objectSelector bypass, sensitive-namespace exemptions, no policy engine at all |

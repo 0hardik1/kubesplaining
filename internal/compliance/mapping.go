@@ -305,6 +305,10 @@ var ruleControls = map[string][]models.FrameworkRef{
 		cis("5.2.5", "Minimize the admission of containers with allowPrivilegeEscalation"),
 		nsa("Pod Security", "Application security: securityContext"),
 	},
+	"KUBE-PODSEC-CGROUP-001": {
+		cis("5.7.3", "Apply Security Context to Your Pods and Containers"),
+		nsa("Pod Security", "Application security: securityContext"),
+	},
 	"KUBE-PODSEC-PROCMOUNT-001": {
 		cis("5.2.1", "Minimize the admission of privileged containers"),
 		nsa("Pod Security", "Application security: securityContext"),

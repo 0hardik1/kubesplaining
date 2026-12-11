@@ -30,6 +30,7 @@ var coveredRules = []string{
 	"KUBE-PODSEC-READONLY-001",
 	"KUBE-PODSEC-SECCOMP-001",
 	"KUBE-PODSEC-PROCMOUNT-001",
+	"KUBE-PODSEC-CGROUP-001",
 	// podsec: image
 	"KUBE-IMAGE-LATEST-001",
 	// rbac

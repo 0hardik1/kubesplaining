@@ -90,9 +90,9 @@ func apiVersionForKind(kind string) string {
 // Evidence JSON blob so the remediation generator knows which container in
 // the pod template to patch. The podsec analyzer always sets this for
 // container-scoped findings (privileged, runAsRoot, allowPrivilegeEscalation,
-// readOnlyRootFilesystem, seccomp, procMount, image-tag); returns the empty
-// string when the field is absent or the JSON is malformed (defensive — the
-// generator falls back to a no-container patch).
+// readOnlyRootFilesystem, seccomp, procMount, cgroupOptions, image-tag);
+// returns the empty string when the field is absent or the JSON is malformed
+// (defensive — the generator falls back to a no-container patch).
 func containerNameFromEvidence(evidence json.RawMessage) string {
 	if len(evidence) == 0 {
 		return ""

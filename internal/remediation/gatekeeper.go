@@ -167,6 +167,13 @@ func allGatekeeperPolicies() []gatekeeperPolicy {
 			regoProcMount,
 		)},
 
+		{ruleID: "KUBE-PODSEC-CGROUP-001", yaml: constraintPair(
+			"KubesplainingPodsecWritableCgroups",
+			`Disallow securityContext.cgroupOptions.mountMode other than ReadOnly (Kubernetes 1.38+). ReadWrite mounts the cgroup v2 filesystem read-write in a container that is not privileged; Pod Security Standards Restricted forbids it.`,
+			podWorkloadKinds(),
+			regoWritableCgroups,
+		)},
+
 		// ---- Image policy ----
 
 		{ruleID: "KUBE-IMAGE-LATEST-001", yaml: constraintPair(
@@ -519,6 +526,24 @@ violation contains {"msg": msg} if {
   some c in all_containers(input.review.object)
   c.securityContext.procMount == "Unmasked"
   msg := sprintf("container %q must not set procMount=Unmasked", [c.name])
+}
+
+` + allContainersHelperRego
+
+// regoWritableCgroups matches the PSA Restricted check: a missing field or
+// mountMode reads as allowed, and so does ReadOnly; any other value is denied.
+const regoWritableCgroups = `package k8spodsecwritablecgroups
+
+import future.keywords.contains
+import future.keywords.if
+import future.keywords.in
+
+violation contains {"msg": msg} if {
+  some c in all_containers(input.review.object)
+  mode := object.get(object.get(object.get(c, "securityContext", {}), "cgroupOptions", {}), "mountMode", "ReadOnly")
+  mode != null
+  mode != "ReadOnly"
+  msg := sprintf("container %q must not set securityContext.cgroupOptions.mountMode to %v", [c.name, mode])
 }
 
 ` + allContainersHelperRego

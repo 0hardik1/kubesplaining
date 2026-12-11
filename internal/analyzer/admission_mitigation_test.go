@@ -221,3 +221,32 @@ func hasTag(tags []string, want string) bool {
 	}
 	return false
 }
+
+// TestAdmissionWritableCgroupsOnlyRestrictedSuppresses: PSA Restricted rejects
+// cgroupOptions.mountMode=ReadWrite (KEP-5474) and Baseline admits it, so only
+// the restricted namespace's finding is dropped.
+func TestAdmissionWritableCgroupsOnlyRestrictedSuppresses(t *testing.T) {
+	t.Parallel()
+	mod := &stubModule{
+		name: "podsec",
+		findings: []models.Finding{
+			podsecFinding("cg:strict", "KUBE-PODSEC-CGROUP-001", "strict", "cgroupOptions", models.SeverityMedium, 6.0),
+			podsecFinding("cg:base", "KUBE-PODSEC-CGROUP-001", "base", "cgroupOptions", models.SeverityMedium, 6.0),
+		},
+	}
+	snapshot := snapshotWithLabeledNamespaces(map[string]string{
+		"strict": "restricted",
+		"base":   "baseline",
+	})
+
+	result, err := engineWith(mod).Analyze(context.Background(), snapshot, Options{AdmissionMode: AdmissionModeSuppress})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if len(result.Findings) != 1 || result.Findings[0].Namespace != "base" {
+		t.Fatalf("expected only the baseline namespace's finding to survive, got %+v", result.Findings)
+	}
+	if result.Admission.SuppressedByNamespace["strict"]["KUBE-PODSEC-CGROUP-001"] != 1 {
+		t.Errorf("expected suppression count for strict, got %v", result.Admission.SuppressedByNamespace)
+	}
+}

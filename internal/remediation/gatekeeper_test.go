@@ -27,6 +27,7 @@ var expectedCoveredRules = []string{
 	"KUBE-HOSTPATH-001",          // arbitrary hostPath
 	"KUBE-IMAGE-LATEST-001",      // mutable image tags
 	"KUBE-PODSEC-APE-001",        // allowPrivilegeEscalation
+	"KUBE-PODSEC-CGROUP-001",     // cgroupOptions.mountMode=ReadWrite
 	"KUBE-PODSEC-PROCMOUNT-001",  // procMount=Unmasked
 	"KUBE-PODSEC-READONLY-001",   // readOnlyRootFilesystem
 	"KUBE-PODSEC-ROOT-001",       // runAsNonRoot
@@ -128,7 +129,7 @@ func TestForGatekeeperPodsecRulesMatchPodWorkloads(t *testing.T) {
 	podsecRules := []string{
 		"KUBE-ESCAPE-001", "KUBE-ESCAPE-002", "KUBE-ESCAPE-003", "KUBE-ESCAPE-004",
 		"KUBE-PODSEC-APE-001", "KUBE-PODSEC-ROOT-001", "KUBE-PODSEC-READONLY-001",
-		"KUBE-PODSEC-SECCOMP-001", "KUBE-PODSEC-PROCMOUNT-001",
+		"KUBE-PODSEC-SECCOMP-001", "KUBE-PODSEC-PROCMOUNT-001", "KUBE-PODSEC-CGROUP-001",
 		"KUBE-HOSTPATH-001", "KUBE-IMAGE-LATEST-001",
 	}
 	for _, rule := range podsecRules {

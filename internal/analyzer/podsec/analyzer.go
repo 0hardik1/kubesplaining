@@ -170,6 +170,13 @@ func (a *Analyzer) Analyze(_ context.Context, snapshot models.Snapshot) ([]model
 					map[string]any{"container": container.Name, "procMount": "Unmasked"}, "procMount", content).withSuffix(":"+container.Name))
 			}
 
+			if mode, ok := writableCgroupMountMode(container); ok {
+				content := contentPodSecCgroup001(target.Kind, target.Namespace, target.Name, container.Name, mode)
+				findings = appendFinding(findings, seen, newFindingFromContent(target, "KUBE-PODSEC-CGROUP-001",
+					models.SeverityMedium, models.CategoryPrivilegeEscalation, scoring.Clamp(6.0),
+					map[string]any{"container": container.Name, "cgroupMountMode": mode}, "cgroupOptions", content).withSuffix(":"+container.Name))
+			}
+
 			for _, cap := range dangerousAddedCapabilities(container) {
 				content := contentPodSecCaps001(target.Kind, target.Namespace, target.Name, container.Name, cap)
 				score := scoring.Clamp(dangerousCapabilities[cap].Score)
@@ -354,6 +361,29 @@ func allContainers(spec corev1.PodSpec) []corev1.Container {
 	items = append(items, spec.InitContainers...)
 	items = append(items, spec.Containers...)
 	return items
+}
+
+// writableCgroupMountMode reports the cgroup mount mode a container asks for
+// through securityContext.cgroupOptions.mountMode (KEP-5474, alpha in
+// Kubernetes 1.38 behind the CgroupOptions feature gate) when that mode is
+// anything other than unset or ReadOnly. It mirrors the Pod Security Admission
+// Restricted check, which allows only those two values, so an unrecognized
+// value is reported too. A privileged container is skipped: its cgroup
+// filesystem is writable whatever this field says, and KUBE-ESCAPE-001
+// already reports it at a higher severity.
+func writableCgroupMountMode(container corev1.Container) (string, bool) {
+	sc := container.SecurityContext
+	if sc == nil || sc.CgroupOptions == nil || sc.CgroupOptions.MountMode == nil {
+		return "", false
+	}
+	if sc.Privileged != nil && *sc.Privileged {
+		return "", false
+	}
+	mode := *sc.CgroupOptions.MountMode
+	if mode == corev1.CgroupMountModeReadOnly {
+		return "", false
+	}
+	return string(mode), true
 }
 
 // runsAsRoot reports whether the container is configured to run as UID 0 or explicitly disables runAsNonRoot.
