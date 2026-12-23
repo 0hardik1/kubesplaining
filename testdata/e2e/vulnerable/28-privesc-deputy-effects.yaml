@@ -1,0 +1,164 @@
+# Confused-deputy effects. Shards 17 and 18 prove that a writer who steers a
+# controller gets the power of that controller when the controller acts as itself.
+# This shard proves the opposite: two controllers that are bound to cluster-admin
+# here do not make the writers of their custom resources cluster-admin.
+#
+#   1. cert-manager. deputyfx-issuer writes Certificates. The controller only puts a
+#      signed certificate in a Secret next to the Certificate, so there is no path.
+#
+#   2. Tekton. deputyfx-runner writes PipelineRuns. The controller starts a pod in the
+#      namespace of the PipelineRun, as a ServiceAccount that the writer names. So the
+#      path goes to deputyfx-builder, which can read kube-system secrets, and not to
+#      the controller.
+#
+# deputyfx-tenant enforces the baseline Pod Security level. Without it, the Tekton pod
+# could be privileged, and node escape would lead to cluster-admin by a true path.
+#
+# No CRDs and no pods, for the reasons that shard 17 gives, so there is no *.rollout
+# entry.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: deputyfx-tenant
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: deputyfx-cert-manager-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tekton-pipelines
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tekton-pipelines-controller
+  namespace: tekton-pipelines
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: deputyfx-tekton-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: tekton-pipelines-controller
+    namespace: tekton-pipelines
+---
+# Effect 1: a Certificate writer.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deputyfx-issuer
+  namespace: deputyfx-tenant
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deputyfx-issuer
+  namespace: deputyfx-tenant
+rules:
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deputyfx-issuer
+  namespace: deputyfx-tenant
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deputyfx-issuer
+subjects:
+  - kind: ServiceAccount
+    name: deputyfx-issuer
+    namespace: deputyfx-tenant
+---
+# Effect 2: a PipelineRun writer, and the ServiceAccount that it can name.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deputyfx-runner
+  namespace: deputyfx-tenant
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deputyfx-runner
+  namespace: deputyfx-tenant
+rules:
+  - apiGroups: ["tekton.dev"]
+    resources: ["pipelineruns"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deputyfx-runner
+  namespace: deputyfx-tenant
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deputyfx-runner
+subjects:
+  - kind: ServiceAccount
+    name: deputyfx-runner
+    namespace: deputyfx-tenant
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deputyfx-builder
+  namespace: deputyfx-tenant
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deputyfx-secret-reader
+  namespace: kube-system
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deputyfx-secret-reader
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deputyfx-secret-reader
+subjects:
+  - kind: ServiceAccount
+    name: deputyfx-builder
+    namespace: deputyfx-tenant

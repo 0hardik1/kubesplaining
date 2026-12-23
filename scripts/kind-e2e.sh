@@ -730,7 +730,7 @@ ok "remediation hints present under --remediation-patches"
 #
 # Shard 18's cutres-deputy fixture (added by a later task) is load-bearing for this
 # assertion: it is the shape whose deputy findings' hints resolve to a real binding
-# (cutres-deputy-cert-a), alongside shard 17's deepchain-deployer (deepchain-gitops).
+# (cutres-deputy-release-a), alongside shard 17's deepchain-deployer (deepchain-gitops).
 DEPUTY_HINT_COUNT="$(jq -r '
   [.[] | select(
     .rule_id == "KUBE-CONFUSED-DEPUTY-001"

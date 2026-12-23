@@ -515,7 +515,10 @@ Landed on the deep-chain work (see `docs/superpowers/specs/2026-07-24-privesc-de
   node with no `NoSchedule` taint for its role.
 - **A3** — confused-deputy edge family shipped as `KUBE-CONFUSED-DEPUTY-001`, catalog-driven and
   RBAC-only, in `internal/analyzer/privesc/deputy.go`. Precision gate: the controller
-  ServiceAccount must exist in the snapshot.
+  ServiceAccount must exist in the snapshot. The first version sent every edge to the
+  controller, which gave each writer the full power of the controller. The edge now ends at
+  what the writer really gets, and cert-manager and external-secrets have no edge (see
+  "Where a confused-deputy bridge ends" in [`findings.md`](findings.md)).
 - **Structural, not in the original A-list** — `IsSystem` was doing double duty as both a
   source-block and an intermediate-hop-block. Split into `IsSystem` (name prefix `system:`,
   blocked both ways) and `IsControlPlane` (non-built-in kube-system SA: traversable as an
@@ -633,7 +636,7 @@ kubesplaining already collects.
 | NVIDIAScape CVE-2025-23266 (LD_PRELOAD via createContainer OCI hook) | 2025-07 | yes | nvidia-container-toolkit DaemonSet image tag from the pod spec. |
 | DRA `resourceclaims/binding` and `resourceclaims/driver` node-aware verbs | 2026-04 (1.36 GA) | yes | Pure RBAC, but the verbs are **prefixed** (`associated-node:update`). The matcher will silently fail to match them: a latent correctness bug, not just a gap. |
 | OCI image volumes `volumes[].image` GA | 2026-04 (1.36) | yes | PodSpec field, already collected. |
-| ServiceMonitor `bearerTokenFile` token exfil (GHSA-cxh2-4639-vmc5) | 2026-06 | yes | Shipped: `monitoring.coreos.com/servicemonitors` is in the confused-deputy catalog. |
+| ServiceMonitor `bearerTokenFile` token exfil (GHSA-cxh2-4639-vmc5) | 2026-06 | yes | Shipped: `monitoring.coreos.com/servicemonitors` is in the confused-deputy catalog. The edge ends at the ServiceAccount of the Prometheus server, which is the one that sends its token. |
 | Argo CD repo-server unauthenticated gRPC RCE (unpatched) | 2026-07 | yes | Not an RBAC edge, a **NetworkPolicy** edge: unauthenticated in-cluster service with no policy selecting it. Generalises to Ray dashboards, Redis, etcd, kubelet 10250. |
 | ConstrainedImpersonation KEP-5284 | 2026-04 (beta) | yes | Changes the impersonation threat model that gap A6 targets. |
 | User namespaces `hostUsers: false` GA | 2026-04 | yes | Inverse signal: should **attenuate** every escape rule. PodSpec field, uninspected today. |
@@ -672,7 +675,7 @@ remediation; the verification notes stay in the private research repository.
 | Bootstrap token minting | `KUBE-PRIVESC-026`, `bootstrap_token_mint` | A `bootstrap.kubernetes.io/token` Secret is a credential for the groups it names; on a kubeadm cluster that group holds the auto-approval above. Gated on the ClusterRoleBinding so clusters without it stay quiet. |
 | Node identity fan-out | `node_token_request`, `node_secret_read` (`KUBE-NODE-AUTHZ`) | The Node authorizer grants a node the TokenRequest for the ServiceAccount of any pod bound to it and the Secrets those pods reference; the identity names any node, so the sink is the union over nodes and is traversable. |
 | Node token harvest | `node_token_harvest` (`KUBE-ESCAPE-NODE-TOKENS-001`) | The kubelet materializes each pod's projected token under `/var/lib/kubelet/pods/<uid>/volumes` on the pod's node, so node root reads every co-scheduled pod's token. Out of `node_escape` the edge needs `FootholdNodeOfChoice`, granted only by escapes whose holder writes the pod spec (it can set `spec.nodeName` and tolerations); an existing privileged pod reaches only its own node's pods. Reported in the wild by Wiz Research on 2026-11-23 (ARTEX-Harvester). Closes the remaining half of A2 for worker nodes. |
-| Kyverno as a confused deputy | catalog entries for `kyverno.io` policies | Generate and mutateExisting rules run as the background controller, which holds broad write access by design. |
+| Kyverno as a confused deputy | catalog entries for `kyverno.io` policies | Generate and mutateExisting rules run as the background controller, which holds broad write access by design. A namespaced Policy counts only before Kyverno 1.19.2, and a ClusterPolicy only before 1.20.0. |
 
 **Corrections to earlier sections.** Section N proposed a per-node sink; a single traversable
 `node_identity` sink is sufficient because every route into it names the node freely, so

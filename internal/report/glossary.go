@@ -756,11 +756,11 @@ var Techniques = map[string]TechniqueExplainer{
 	},
 	"operator_reconcile": {
 		Title: "Confused deputy: operator reconciliation",
-		Plain: template.HTML(`<p>Operators work by watching custom resources and acting on them with their own, usually cluster-wide, permissions. A tenant who can write one of those custom resources needs no permissions of their own: they write the instruction, and the controller carries it out as itself.</p><p>A GitOps controller pointed at an attacker-controlled repository applies whatever manifests it finds there, including a ClusterRoleBinding. A monitoring operator told to scrape a chosen <code>bearerTokenFile</code> reads and ships its own mounted token. The permission that matters belongs to the deputy, not the requester.</p>`),
+		Plain: template.HTML(`<p>Operators work by watching custom resources and acting on them with their own, usually cluster-wide, permissions. A tenant who can write one of those custom resources needs no permissions of their own: they write the instruction, and the controller carries it out as itself.</p><p>A GitOps controller pointed at an attacker-controlled repository applies whatever manifests it finds there, including a ClusterRoleBinding. A Prometheus server told to scrape with a chosen <code>bearerTokenFile</code> sends its own mounted token to the target. The permission that matters belongs to the deputy, not the requester.</p><p>Not every controller gives the writer all of its permissions. Tekton and Argo Workflows start a pod as a ServiceAccount from the namespace of the custom resource, and Flux with <code>--default-service-account</code> impersonates one. The hop then ends at that ServiceAccount, not at the controller.</p>`),
 		Mitre: "T1078 — Valid Accounts",
 		AttackerSteps: []AttackerStep{
-			{Note: "Check which operator custom resources you can write", Cmd: "kubectl auth can-i --list | grep -Ei 'fluxcd|argoproj|cert-manager|external-secrets|velero|tekton|monitoring.coreos'"},
-			{Note: "Confirm the reconciling controller is more privileged than you are", Cmd: "kubectl auth can-i --list --as=system:serviceaccount:<controller-ns>:<controller-sa>"},
+			{Note: "Check which operator custom resources you can write", Cmd: "kubectl auth can-i --list | grep -Ei 'fluxcd|argoproj|velero|tekton|kyverno|monitoring.coreos'"},
+			{Note: "Confirm that the ServiceAccount at the end of the hop is more privileged than you are", Cmd: "kubectl auth can-i --list --as=system:serviceaccount:<ns>:<sa>"},
 			{Note: "Point the custom resource at an attacker-controlled source and let the controller apply it", Cmd: "kubectl apply -f attacker-kustomization.yaml"},
 		},
 	},

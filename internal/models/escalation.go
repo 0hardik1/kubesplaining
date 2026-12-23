@@ -74,8 +74,8 @@ const (
 	// identity. Impersonating it, steering a controller that runs as it, or holding a
 	// token for it all qualify, so this is what the identity's own RBAC edges need. It
 	// does NOT imply the attacker possesses a presentable bearer token: impersonation
-	// and controller-steering are authorization-only, they mint no credential the
-	// holder can carry off-cluster.
+	// and steering a controller that acts as itself are authorization-only, they mint
+	// no credential the holder can carry off-cluster.
 	FootholdIdentity Foothold = 1 << iota
 	// FootholdToken: the attacker holds, or can mint, a real bearer token for the
 	// ServiceAccount (its mounted token, a fresh one from the TokenRequest API, or the

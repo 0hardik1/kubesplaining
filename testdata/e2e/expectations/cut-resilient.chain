@@ -39,24 +39,24 @@ KUBE-PRIVESC-PATH-NODE-ESCAPE:ServiceAccount/cutres/cutres-doublebind:node_escap
 KUBE-PRIVESC-PATH-NODE-ESCAPE:ServiceAccount/cutres/cutres-doublebind:node_escape 1 pod_create_privileged_escape alternate
 #
 # Shape 4: cutres-deputy, the confused-deputy version of shape 3. A self-contained
-# tenant writes a catalogued custom resource (cert-manager Certificates) via two
-# RoleBindings to the same Role, steering its own controller SA (cert-manager,
+# tenant writes a catalogued custom resource (Flux HelmReleases) via two
+# RoleBindings to the same Role, steering its own controller SA (helm-controller,
 # bound directly to cluster-admin). This is the single best end-to-end proof that
 # Task 8 (one operator_reconcile edge per granting binding, applied to the deputy
 # bridge rather than the pod-create builder), Task 10 part (b) (deputy findings
 # get a remediation hint at all), and Task 11 (dedupe keeps the four sink-scoped
 # confused-deputy findings this tenant reaches separate, rather than collapsing
 # them into one and discarding whichever carried the alternate) all connect: all
-# FOUR sinks this tenant reaches through cert-manager come back with their own
+# FOUR sinks this tenant reaches through helm-controller come back with their own
 # alternate, not just the two asserted below. Two are pinned, each with BOTH its
 # primary and its alternate: cluster-admin (a different downstream action from
 # node-escape) and node-escape, to show the alternate is not a fluke of one sink.
 #
 # node-escape's primary and alternate share the identical action list. This is not
 # a copy-paste: node_drain_migrate is a synthetic correlation edge with no binding
-# provenance (see CutBreakers in graph.go), so once the chain reaches cert-manager
+# provenance (see CutBreakers in graph.go), so once the chain reaches helm-controller
 # the downstream route is the same regardless of which RoleBinding (cutres-deputy-
-# cert-a or -b) got the subject there. Only hop 1's SourceBinding differs between
+# release-a or -b) got the subject there. Only hop 1's SourceBinding differs between
 # the two chains; confirmed against a real scan, not assumed from cluster-admin's
 # shape.
 KUBE-CONFUSED-DEPUTY-001:ServiceAccount/cutres-deputy-tenant/cutres-deputy:cluster_admin_equivalent 2 operator_reconcile,wildcard_permission primary
