@@ -1,0 +1,6 @@
+# Chain-shape assertions for 28-privesc-deputy-effects.yaml:
+# <finding-id-prefix> <min-hops> <ordered,hop,actions> [primary|alternate]
+#
+# The route that deputy-effects.deny must not over-suppress: the Tekton controller
+# starts the writer's pod as deputyfx-builder, which reads kube-system secrets.
+KUBE-CONFUSED-DEPUTY-001:ServiceAccount/deputyfx-tenant/deputyfx-runner:kube_system_secrets 2 operator_reconcile,read_secrets

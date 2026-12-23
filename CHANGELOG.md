@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Fewer false cluster-admin paths from confused-deputy hops.** `KUBE-CONFUSED-DEPUTY-001` gave every writer of a catalogued custom resource the full power of its controller. Many controllers give the writer much less, so a normal namespace editor showed as cluster-admin on a cluster that only had cert-manager, External Secrets Operator or Tekton installed. The `operator_reconcile` hop now ends at what the writer really gets. The rule ID does not change. See [Where a confused-deputy bridge ends](docs/findings.md#where-a-confused-deputy-bridge-ends).
+  - **No hop.** cert-manager `certificates` and External Secrets `externalsecrets` give the writer a Secret in the writer's own namespace. Both are out of the catalog.
+  - **Tekton and Argo Workflows.** The hop ends at the ServiceAccounts in the namespace of the grant, and at node escape when that namespace admits privileged pods. It does not end at the controller.
+  - **Flux.** When every Deployment of the controller sets `--default-service-account`, the hop ends at the ServiceAccounts in the namespace of the grant. A default Flux gives the same findings as before. A write on `gitrepositories` or `ocirepositories` counts only as `update` or `patch` that covers `flux-system`, and it leads to `kustomize-controller`, not to `source-controller`.
+  - **Argo CD and Velero.** The grant must cover the namespace of the controller.
+  - **Prometheus Operator.** A `servicemonitors` write leads to the ServiceAccount of the Prometheus server, not to the one of the operator.
+  - **Kyverno.** A namespaced `policies` write counts only before Kyverno 1.19.2, and `clusterpolicies` only before 1.20.0 and only from a ClusterRoleBinding. An unknown version counts.
+  - **After the update.** A baseline file from an earlier version can list findings that are gone. Path findings for the same subject can also change their hops, their score and their target.
+
 ## [1.6.0] - 2026-12-05
 
 This release shows where a cluster still uses cryptography that a quantum computer can break, and it closes a privacy gap in `snapshot.json`. A new `pqc` module reports two kinds of risk. The key exchange of the API endpoint is a risk now, because recorded traffic can be decrypted later, and it has a fix today. The certificates and signing keys of the cluster are planning items. A new Cryptography tab lists every algorithm the scan saw. With no new flag the module reports nothing above Medium, so an existing `--ci-mode` gate does not fail because of it. The collector no longer stores the `kubectl.kubernetes.io/last-applied-configuration` annotation, which put Secret and ConfigMap values into the snapshot for objects made with `kubectl apply`. Treat snapshot files from v1.5.0 and earlier as sensitive. `report.html` is about a tenth of its earlier size, because the page stores most tabs compressed. Check two things before you upgrade: the compressed tabs need JavaScript and a current browser, and a text search of `report.html` does not find the text of those tabs.

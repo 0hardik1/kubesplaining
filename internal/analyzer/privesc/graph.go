@@ -118,8 +118,10 @@ func BuildGraph(snapshot models.Snapshot) *models.EscalationGraph {
 			ensureSubjectNode(graph, ref)
 		}
 	}
+	deputies := activeDeputies(graph, snapshot)
+	prometheusServers := prometheusServerAccounts(snapshot, tokenMounted)
 	for _, perms := range effective {
-		addConfusedDeputyEdges(graph, perms.Subject, perms.Rules)
+		addConfusedDeputyEdges(graph, perms.Subject, perms.Rules, deputies, subjectsByNs, privilegedNamespaces, prometheusServers)
 	}
 
 	for _, pod := range snapshot.Resources.Pods {

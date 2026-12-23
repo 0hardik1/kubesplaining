@@ -35,11 +35,13 @@
 #      alternate.
 #
 #   4. cutres-deputy is the confused-deputy version of shape 3: one tenant
-#      ServiceAccount granted write on a catalogued custom resource (cert-manager
-#      Certificates) by TWO RoleBindings to the same Role, steering a controller SA
-#      (cert-manager, bound directly to cluster-admin) that this shard installs for
-#      itself. Deliberately self-contained: it does NOT reuse shard 17's
-#      kustomize-controller/flux-system, on purpose, for two reasons. First, shard
+#      ServiceAccount granted write on a catalogued custom resource (Flux
+#      HelmReleases) by TWO RoleBindings to the same Role, steering a controller SA
+#      (helm-controller, bound directly to cluster-admin) that this shard installs for
+#      itself. It has to be a controller that acts with its own permissions: most other
+#      catalogued controllers give the writer less (shard 28). Deliberately
+#      self-contained: it shares the flux-system namespace with shard 17, but does NOT
+#      reuse that shard's kustomize-controller, on purpose, for two reasons. First, shard
 #      17's deepchain-deployer already carries four pinned confused-deputy chain
 #      assertions in deep-chains.chain (one per sink); giving it a second binding
 #      would hand all four an alternate too and force editing pins that belong to a
@@ -235,7 +237,7 @@ subjects:
     namespace: cutres
 ---
 # Shape 4: the confused-deputy version of shape 3. A self-contained tenant SA writes
-# a catalogued custom resource (cert-manager Certificates) via two RoleBindings to
+# a catalogued custom resource (Flux HelmReleases) via two RoleBindings to
 # the same Role, steering a controller SA that this shard installs and binds
 # directly to cluster-admin, exactly mirroring how shard 17 wires kustomize-
 # controller. See the shape-4 note at the top of this file for why this does not
@@ -248,26 +250,26 @@ metadata:
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: cert-manager
+  name: flux-system
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: cert-manager
-  namespace: cert-manager
+  name: helm-controller
+  namespace: flux-system
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: cutres-deputy-cm-admin
+  name: cutres-deputy-helm-admin
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: cluster-admin
 subjects:
   - kind: ServiceAccount
-    name: cert-manager
-    namespace: cert-manager
+    name: helm-controller
+    namespace: flux-system
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -278,22 +280,22 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: cutres-deputy-cert
+  name: cutres-deputy-release
   namespace: cutres-deputy-tenant
 rules:
-  - apiGroups: ["cert-manager.io"]
-    resources: ["certificates"]
+  - apiGroups: ["helm.toolkit.fluxcd.io"]
+    resources: ["helmreleases"]
     verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: cutres-deputy-cert-a
+  name: cutres-deputy-release-a
   namespace: cutres-deputy-tenant
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: cutres-deputy-cert
+  name: cutres-deputy-release
 subjects:
   - kind: ServiceAccount
     name: cutres-deputy
@@ -302,12 +304,12 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: cutres-deputy-cert-b
+  name: cutres-deputy-release-b
   namespace: cutres-deputy-tenant
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: cutres-deputy-cert
+  name: cutres-deputy-release
 subjects:
   - kind: ServiceAccount
     name: cutres-deputy

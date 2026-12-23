@@ -251,7 +251,7 @@ The three samples below come from the [`findings.json`](https://0hardik1.github.
       "to_subject": { "kind": "", "name": "" },
       "permission": "*:*:*",
       "gains": "wildcard verbs on wildcard resources in wildcard API groups",
-      "source_binding": "cutres-deputy-cm-admin",
+      "source_binding": "deputyfx-cert-manager-admin",
       "source_role": "cluster-admin"
     }
   ],

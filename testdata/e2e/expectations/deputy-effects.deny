@@ -1,0 +1,10 @@
+# Negative guards for 28-privesc-deputy-effects.yaml, checked against the
+# standard-preset full scan. Both controllers in that shard are cluster-admin.
+#
+# A Certificate gives its writer a Secret in the writer's own namespace, and nothing
+# that belongs to the controller.
+KUBE-CONFUSED-DEPUTY-001:ServiceAccount/deputyfx-tenant/deputyfx-issuer
+#
+# A PipelineRun runs as a ServiceAccount of its own namespace, not as the controller.
+KUBE-CONFUSED-DEPUTY-001:ServiceAccount/deputyfx-tenant/deputyfx-runner:cluster_admin_equivalent
+KUBE-CONFUSED-DEPUTY-001:ServiceAccount/deputyfx-tenant/deputyfx-runner:node_escape

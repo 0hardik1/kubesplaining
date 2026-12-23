@@ -93,7 +93,7 @@ grant, and with `--verbose` the `gains` field says what the hop gives.
 
 | Action | Meaning |
 | --- | --- |
-| `operator_reconcile` | Can write a custom resource that a controller acts on with its own, stronger identity (a confused deputy). Examples: Flux, Argo CD, cert-manager, Kyverno. |
+| `operator_reconcile` | Can write a custom resource that a controller acts on (a confused deputy). The end of the hop shows what the writer gets. It is the controller when the controller acts as itself (Flux, Argo CD, Velero, Kyverno). It is a ServiceAccount in the namespace of the custom resource when the controller starts a pod there (Tekton, Argo Workflows) or impersonates (Flux with `--default-service-account`). It is the Prometheus server for a ServiceMonitor. |
 | `statefulset_cross_namespace_pod` | Can make `kube-controller-manager` create a pod in a namespace the attacker cannot access (CVE-2026-2270, version-gated). |
 | `apiservice_takeover` | Can point an API group registration at a Service the attacker controls. |
 | `control_plane_backend_hijack` | Can take over the backend of an admission webhook or an aggregated API server, which the API server calls with its own credentials. |

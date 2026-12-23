@@ -308,12 +308,12 @@ command sequences, success oracles, and negative controls, live in the machine-r
 | R3-C5 | E1 config / E3 version | kind | Privileged hostPath pod (executed) + kernel CVE band (inherited) | **Present** for the configuration half only |
 | R3-C6 | E1 | kind-multinode | Bootstrap token to `system:node:<name>` via auto-approver | **Known FN:** no `TargetNodeIdentity` sink |
 | R4-C1 | E1 | kind | Self-approve a CSR, `CN=` an SA, authenticate as it | **Present:** `KUBE-PRIVESC-011` |
-| R4-C2 | E2 | kind | cert-manager CA ClusterIssuer in the apiserver's `--client-ca-file` | **Present:** deputy edge; issuance not executed |
+| R4-C2 | E2 | kind | cert-manager CA ClusterIssuer in the apiserver's `--client-ca-file` | **Known FN:** RBAC does not show which CA the apiserver trusts, so `certificates` is not in the deputy catalog |
 | R4-C3 | E1 | kind | Static pod dropped into `/etc/kubernetes/manifests` | **Present:** `pod_host_escape` then `static_pod_admission_bypass` |
 | R4-C4 | E1 | kind | APIService aggregation to an attacker Service | **Known FN**, double-blocked: APIServices are not collected |
 | R4-C6 | E2 | kind | Append an attacker CA to `extension-apiserver-authentication` | **Known FN** |
 | R5-C1 | E2 | kind | Pod-create to an IRSA-annotated SA, then `AssumeRoleWithWebIdentity` | **Present** for the in-cluster prefix; IAM half not executed |
-| R5-C2 | E2 | kind | ExternalSecret via a cluster-scoped `ClusterSecretStore` | **Present:** composed deputy path |
+| R5-C2 | E2 | kind | ExternalSecret via a cluster-scoped `ClusterSecretStore` | **Known FN:** RBAC does not show what the store holds, so `externalsecrets` is not in the deputy catalog |
 | R5-C3 | E1 | kind | Admission policy **adds** `eks.amazonaws.com/role-arn` to an SA | **Known FN**, and uniquely a *taxonomy* blind spot as well |
 | R5-C4 | E1 intercept / E3 yield | kind | `externalIPs: [169.254.169.254]` hijacks IMDS cluster-wide | **Present:** `KUBE-CLOUD-IMDS-PIVOT-001` reachability half |
 | R5-C6 | E3 | offline | GKE/Azure Workload Identity annotations, structural twin of IRSA | AWS arm present, GCP/Azure arms **known FN** |
